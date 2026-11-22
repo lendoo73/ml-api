@@ -17,7 +17,7 @@ MODEL_WEIGHT_PATHS = {
     "yolo26x": model_weights_dir("object-detection") / "yolo26x.pt",
     "face-mask-detect": model_weights_dir("object-detection") / "yolo26x_face_mask_detect.pt",
     "road-sign-detect": model_weights_dir("object-detection") / "yolo26x_road_sign-detect.pt",
-    "knife": model_weights_dir("object-detection") / "yolo26s-knife.pt",
+    "knife": model_weights_dir("object-detection") / "yolo26x_knife-detect.pt",
 }
 
 

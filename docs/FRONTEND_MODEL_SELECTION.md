@@ -103,23 +103,68 @@ Use these replacements when migrating callers:
 | `/api/segmentation/pothole/predict` | `/api/segmentation/predict?model=pothole` |
 | `/api/segmentation/brain_tumor/predict` | `/api/segmentation/predict?model=brain-tumor` |
 
-The separate `/api/multi_model/predict` API is unchanged. It accepts its own
-model identifiers to run multiple models in one request:
+## Multi-model prediction
+
+Use `/api/multi_model/predict` to run multiple allowlisted model identifiers on
+the same image or video. The `models` list selects model implementations;
+`model_options` is an optional object keyed by those selected identifiers.
+Do not pass detector weight names as top-level model identifiers.
 
 ```text
-object-detection
-road-sign-detection
-face-mask-detection
-pose-estimation
-segmentation
-pothole-segmentation
-brain-tumor-segmentation
-classification
-chest-xray-classification
-weather-classification
-oriented-bounding-box
-car-parking-lot
+POST /api/multi_model/predict
+GET  /api/multi_model/predict?source={image-url}
+POST /api/multi_model/predict/video
+GET  /api/multi_model/predict/video?source={video-url}
+GET  /api/multi_model/predict/video/progress/{job_id}
+WS   /api/multi_model/predict/webcam
 ```
 
-These are not substitutes for the per-domain `model` values listed above. In
-particular, the standalone selector `knife` is not currently a multi-model ID.
+For upload routes, send `source` as a multipart file, repeat the `models` form
+field for each selection, and provide `model_options` as a JSON string form
+field. URL routes use `source` and repeated `models` query parameters; encode
+`model_options` as a JSON string query parameter. For example, select the knife
+detector and pose estimator:
+
+```json
+{
+  "models": ["object-detection", "pose-estimation"],
+  "model_options": {
+    "object-detection": {
+      "model": "knife"
+    },
+    "pose-estimation": {
+      "tracking": true
+    }
+  }
+}
+```
+
+For an upload request, send the `models` field twice with values
+`object-detection` and `pose-estimation`. Image responses contain a `predictions`
+object keyed by model identifier. Video requests return a `job_id`; poll the
+progress endpoint for aggregate progress and frame results, which are also
+keyed by model identifier.
+
+The `object-detection` option accepts `yolo26x`, `face-mask-detect`,
+`road-sign-detect`, or `knife`; when omitted it defaults to `yolo26x`. For
+example, select only that existing model identifier when using knife weights:
+
+```json
+{
+  "models": ["object-detection"],
+  "model_options": {
+    "object-detection": {
+      "model": "knife"
+    }
+  }
+}
+```
+
+For webcam prediction, send an initial WebSocket JSON message with `models` as
+a list and `model_options` as an object, then send each frame as binary image
+bytes. Each frame receives one combined JSON response. Supported top-level
+model identifiers are `object-detection`, `road-sign-detection`,
+`face-mask-detection`, `pose-estimation`, `segmentation`,
+`pothole-segmentation`, `brain-tumor-segmentation`, `classification`,
+`chest-xray-classification`, `weather-classification`,
+`oriented-bounding-box`, and `car-parking-lot`.

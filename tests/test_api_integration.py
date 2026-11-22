@@ -261,7 +261,7 @@ def test_object_detection_model_selector_is_registered(client):
         ("yolo26x", "yolo26x.pt"),
         ("face-mask-detect", "yolo26x_face_mask_detect.pt"),
         ("road-sign-detect", "yolo26x_road_sign-detect.pt"),
-        ("knife", "yolo26s-knife.pt"),
+        ("knife", "yolo26x_knife-detect.pt"),
     ],
 )
 def test_object_detection_model_selects_its_configured_weights(model, weight_filename):
@@ -633,6 +633,102 @@ def test_multi_model_image_returns_each_selected_model_prediction(client):
         assert "keypoint_names" not in pose
 
 
+def test_multi_model_image_selects_knife_from_model_options(client, monkeypatch):
+    import multi_model.controllers.multi_model_rest_controller as controller
+
+    configuration = {}
+
+    class StubPredictionService:
+        def __init__(self, models, model_options):
+            configuration["models"] = models
+            configuration["model_options"] = model_options
+
+        async def predict_frame(self, _image):
+            return {"object-detection": []}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(
+        controller, "MultiModelPredictionService", StubPredictionService
+    )
+    with IMAGE_PATH.open("rb") as image:
+        response = client.post(
+            "/api/multi_model/predict",
+            data={
+                "models": ["object-detection"],
+                "model_options": json.dumps({
+                    "object-detection": {"model": "knife"},
+                }),
+            },
+            files={"source": (IMAGE_PATH.name, image, "image/png")},
+        )
+
+    assert response.status_code == 200, response.text
+    assert configuration["models"] == ["object-detection"]
+    assert configuration["model_options"]["object-detection"]["model"] == "knife"
+
+
+@pytest.mark.parametrize(
+    ("model_options", "expected_model"),
+    [
+        ({}, "yolo26x"),
+        ({"object-detection": {"model": "knife"}}, "knife"),
+    ],
+)
+def test_multi_model_object_detection_model_option_defaults_and_validates(
+    model_options, expected_model
+):
+    from multi_model.services.multi_model_prediction_service import parse_configuration
+
+    _, validated_options = parse_configuration(["object-detection"], model_options)
+
+    assert validated_options["object-detection"]["model"] == expected_model
+
+
+def test_multi_model_object_detection_model_option_rejects_unknown_selector():
+    from multi_model.services.multi_model_prediction_service import parse_configuration
+
+    with pytest.raises(ValueError, match="Invalid options for 'object-detection'"):
+        parse_configuration(
+            ["object-detection"],
+            {"object-detection": {"model": "unknown"}},
+        )
+
+
+def test_multi_model_object_detection_uses_selected_weights(monkeypatch):
+    import multi_model.services.multi_model_prediction_service as service_module
+
+    selected_models = []
+
+    class RecordingService:
+        def __init__(self, model):
+            selected_models.append(model)
+
+    monkeypatch.setitem(
+        service_module.MODEL_SPECS,
+        "object-detection",
+        service_module.ModelSpec(
+            RecordingService,
+            service_module.ObjectDetectionOptions,
+            "detection",
+            {"model": "yolo26x"},
+        ),
+    )
+    service_module._cached_service.cache_clear()
+    try:
+        models, options = service_module.parse_configuration(
+            ["object-detection"],
+            {"object-detection": {"model": "knife"}},
+        )
+        service = service_module.MultiModelPredictionService(models, options)
+        service.close()
+    finally:
+        service_module._cached_service.cache_clear()
+
+    assert selected_models == ["knife"]
+
+
 def test_multi_model_description_is_attached_to_its_swagger_tag(client):
     openapi = client.app.openapi()
     tag = next(
@@ -693,7 +789,12 @@ def test_multi_model_video_results_are_grouped_and_progress_is_aggregate(
     with short_video.open("rb") as video:
         response = client.post(
             "/api/multi_model/predict/video",
-            data={"models": ["object-detection", "classification"]},
+            data={
+                "models": ["object-detection", "classification"],
+                "model_options": json.dumps({
+                    "object-detection": {"model": "knife"},
+                }),
+            },
             files={"source": (short_video.name, video, "video/mp4")},
         )
 

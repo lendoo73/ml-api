@@ -11,6 +11,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from classification.services.classification_service import ClassificationService
+from object_detection.repositories.yolo_model_repository import DetectionModel
 from object_detection.services.object_detection_service import ObjectDetectionService
 from oriented_bounding_box.services.oriented_bounding_box_service import (
     OrientedBoundingBoxService,
@@ -50,6 +51,10 @@ class DetectionOptions(Options):
     classes: list[int | str] | None = None
     tracking: bool = False
     tracker: Literal["bytetrack", "botsort"] = "bytetrack"
+
+
+class ObjectDetectionOptions(DetectionOptions):
+    model: DetectionModel = "yolo26x"
 
 
 class PoseOptions(Options):
@@ -92,7 +97,7 @@ class ModelSpec:
 
 MODEL_SPECS = {
     ModelId.OBJECT_DETECTION.value: ModelSpec(
-        ObjectDetectionService, DetectionOptions, "detection", {"model": "yolo26x"}
+        ObjectDetectionService, ObjectDetectionOptions, "detection", {"model": "yolo26x"}
     ),
     ModelId.ROAD_SIGN_DETECTION.value: ModelSpec(
         ObjectDetectionService, DetectionOptions, "detection", {"model": "road-sign-detect"}
@@ -131,9 +136,12 @@ MODEL_SPECS = {
 
 
 @lru_cache(maxsize=None)
-def _cached_service(model_id: str):
+def _cached_service(model_id: str, selected_model: str | None = None):
     spec = MODEL_SPECS[model_id]
-    return spec.service_class(**spec.service_kwargs)
+    service_kwargs = spec.service_kwargs
+    if selected_model is not None:
+        service_kwargs = {**service_kwargs, "model": selected_model}
+    return spec.service_class(**service_kwargs)
 
 
 @lru_cache(maxsize=None)
@@ -188,7 +196,15 @@ class MultiModelPredictionService:
             tracking = options.get("tracking", False) or (
                 spec.task == "pose" and options.get("angles")
             )
-            service = spec.service_class() if tracking else _cached_service(model_id)
+            selected_model = options.get("model")
+            service_kwargs = spec.service_kwargs
+            if selected_model is not None:
+                service_kwargs = {**service_kwargs, "model": selected_model}
+            service = (
+                spec.service_class(**service_kwargs)
+                if tracking
+                else _cached_service(model_id, selected_model)
+            )
             executor = ThreadPoolExecutor(
                 max_workers=1, thread_name_prefix=f"multi-session-{model_id}"
             ) if tracking else _cached_executor(model_id)

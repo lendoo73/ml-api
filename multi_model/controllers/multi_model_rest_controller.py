@@ -44,7 +44,7 @@ For example, select `object-detection` and `pose-estimation` and provide:
 ```json
 {
   "object-detection": {
-    "classes": ["knife"],
+    "model": "knife",
     "tracking": true
   },
   "pose-estimation": {
@@ -56,6 +56,11 @@ For example, select `object-detection` and `pose-estimation` and provide:
   }
 }
 ```
+
+The `object-detection` model's optional `model` setting accepts `yolo26x`,
+`face-mask-detect`, `road-sign-detect`, or `knife`; it defaults to `yolo26x`.
+This setting chooses the detector weights and is available for image, video,
+URL, and webcam predictions. It does not add another top-level model identifier.
 
 For image URL sources, an `image/*` content type is preferred. Some servers
 return valid image bytes as `application/octet-stream`; these are accepted
