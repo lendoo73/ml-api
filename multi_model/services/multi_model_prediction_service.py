@@ -19,11 +19,11 @@ from pose_estimation.services.pose_angle_service import (
     PoseAngleService,
 )
 from pose_estimation.services.pose_estimation_service import PoseEstimationService
-from segmentation.services.brain_tumor_segmentation_service import (
+from instance_segmentation.services.brain_tumor_segmentation_service import (
     BrainTumorSegmentationService,
 )
-from segmentation.services.pothole_segmentation_service import PotholeSegmentationService
-from segmentation.services.segmentation_service import SegmentationService
+from instance_segmentation.services.pothole_segmentation_service import PotholeSegmentationService
+from instance_segmentation.services.segmentation_service import SegmentationService
 
 
 class ModelId(str, Enum):

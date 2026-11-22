@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from segmentation.models.entities.brain_tumor_segmentation import BrainTumorSegmentation
-from segmentation.repositories.yolo_segmentation_model_repository import (
+from instance_segmentation.models.entities.brain_tumor_segmentation import BrainTumorSegmentation
+from instance_segmentation.repositories.yolo_segmentation_model_repository import (
     SegmentationModel,
     YoloSegmentationModelRepository,
 )

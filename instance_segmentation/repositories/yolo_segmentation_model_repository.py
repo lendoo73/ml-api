@@ -8,7 +8,7 @@ import threading
 from typing import Literal
 from ultralytics import YOLO
 
-from segmentation.models.entities.segmentation import Segmentation
+from instance_segmentation.models.entities.segmentation import Segmentation
 from utils.model_weights import model_weights_dir
 
 

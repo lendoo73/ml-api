@@ -163,7 +163,7 @@ def test_pothole_segmentation_rejects_invalid_confidence(client):
     ],
 )
 def test_segmentation_model_selects_configured_weights(model, weight_filename):
-    from segmentation.controllers.segmentation_rest_controller import get_image_service
+    from instance_segmentation.controllers.segmentation_rest_controller import get_image_service
 
     service = get_image_service(model)
 

@@ -1,4 +1,4 @@
-from segmentation.repositories.yolo_segmentation_model_repository import (
+from instance_segmentation.repositories.yolo_segmentation_model_repository import (
     SegmentationModel,
     YoloSegmentationModelRepository,
 )

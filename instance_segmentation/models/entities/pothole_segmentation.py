@@ -1,4 +1,4 @@
-from segmentation.models.entities.segmentation import Segmentation
+from instance_segmentation.models.entities.segmentation import Segmentation
 
 
 class PotholeSegmentation(Segmentation):

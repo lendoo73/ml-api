@@ -3,10 +3,10 @@ from zipfile import BadZipFile, ZipFile
 
 from fastapi.concurrency import run_in_threadpool
 
-from segmentation.repositories.brain_tumor_segmentation_repository import (
+from instance_segmentation.repositories.brain_tumor_segmentation_repository import (
     BrainTumorSegmentationRepository,
 )
-from segmentation.repositories.yolo_segmentation_model_repository import SegmentationModel
+from instance_segmentation.repositories.yolo_segmentation_model_repository import SegmentationModel
 from services.base_vision_service import BaseVisionService
 
 

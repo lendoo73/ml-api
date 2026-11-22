@@ -6,7 +6,7 @@ from multi_model.controllers import multi_model_rest_controller
 from object_detection.controllers import object_detection_rest_controller
 from pose_estimation.controllers import pose_estimation_rest_controller
 from oriented_bounding_box.controllers import oriented_bounding_box_rest_controller
-from segmentation.controllers import segmentation_rest_controller
+from instance_segmentation.controllers import segmentation_rest_controller
 from tcia.controllers import tcia_brain_scan_rest_controller
 from mail.controllers import mail_rest_controller
 from face_swap.controllers import face_swap_rest_controller

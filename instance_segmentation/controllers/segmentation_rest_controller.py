@@ -17,16 +17,16 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import AnyUrl
 from starlette.background import BackgroundTask
 
-from segmentation.models.dtos.segmentation_dto import SegmentationDto
-from segmentation.repositories.yolo_segmentation_model_repository import (
+from instance_segmentation.models.dtos.segmentation_dto import SegmentationDto
+from instance_segmentation.repositories.yolo_segmentation_model_repository import (
     MODEL_WEIGHT_PATHS,
     SegmentationModel,
 )
-from segmentation.services.brain_tumor_segmentation_service import (
+from instance_segmentation.services.brain_tumor_segmentation_service import (
     BrainTumorSegmentationService,
 )
-from segmentation.services.pothole_segmentation_service import PotholeSegmentationService
-from segmentation.services.segmentation_service import SegmentationService
+from instance_segmentation.services.pothole_segmentation_service import PotholeSegmentationService
+from instance_segmentation.services.segmentation_service import SegmentationService
 from services.base_vision_service import BaseVisionService
 from services.video_job_manager import video_job_manager
 from utils.literals import ColorMode, ImageOutput, TrackerType, VideoOutput
