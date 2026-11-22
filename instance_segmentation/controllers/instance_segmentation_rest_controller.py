@@ -17,64 +17,63 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import AnyUrl
 from starlette.background import BackgroundTask
 
-from instance_segmentation.models.dtos.segmentation_dto import SegmentationDto
-from instance_segmentation.repositories.yolo_segmentation_model_repository import (
-    MODEL_WEIGHT_PATHS,
-    SegmentationModel,
+from instance_segmentation.models.dtos.instance_segmentation_dto import InstanceSegmentationDto
+from instance_segmentation.repositories.yolo_instance_segmentation_model_repository import (
+    InstanceSegmentationModel,
 )
-from instance_segmentation.services.brain_tumor_segmentation_service import (
-    BrainTumorSegmentationService,
+from instance_segmentation.services.brain_tumor_instance_segmentation_service import (
+    BrainTumorInstanceSegmentationService,
 )
-from instance_segmentation.services.pothole_segmentation_service import PotholeSegmentationService
-from instance_segmentation.services.segmentation_service import SegmentationService
+from instance_segmentation.services.pothole_instance_segmentation_service import PotholeInstanceSegmentationService
+from instance_segmentation.services.instance_segmentation_service import InstanceSegmentationService
 from services.base_vision_service import BaseVisionService
 from services.video_job_manager import video_job_manager
 from utils.literals import ColorMode, ImageOutput, TrackerType, VideoOutput
 from utils.video import save_uploadfile_to_temp
 
 
-ImageSegmentationModel = Literal["yolo26x-seg", "brain-tumor", "pothole"]
-MediaSegmentationModel = Literal["yolo26x-seg", "pothole"]
-BrainTumorModel = Literal["brain-tumor"]
-MEDIA_MODEL_NAMES = set(get_args(MediaSegmentationModel))
-router = APIRouter(prefix="/segmentation", tags=["segmentation"])
-CLASSES_DESCRIPTION = (
+ImageInstanceSegmentationModel = Literal["yolo26x-seg", "brain-tumor", "pothole"]
+MediaInstanceSegmentationModel = Literal["yolo26x-seg", "pothole"]
+BrainTumorInstanceSegmentationModel = Literal["brain-tumor"]
+INSTANCE_SEGMENTATION_MEDIA_MODEL_NAMES = set(get_args(MediaInstanceSegmentationModel))
+router = APIRouter(prefix="/instance_segmentation", tags=["instance segmentation"])
+INSTANCE_SEGMENTATION_CLASSES_DESCRIPTION = (
     "Optional zero-based class IDs or class names to include. Repeat this parameter to select multiple classes. "
     "IDs and names are specific to the selected model; see the [Ultralytics COCO class list]"
     "(https://github.com/ultralytics/ultralytics/blob/main/ultralytics/cfg/datasets/coco.yaml) "
     "for COCO-trained models. Pothole classes must be numeric IDs."
 )
 _SERVICE_CLASSES = {
-    "yolo26x-seg": SegmentationService,
-    "brain-tumor": BrainTumorSegmentationService,
-    "pothole": PotholeSegmentationService,
+    "yolo26x-seg": InstanceSegmentationService,
+    "brain-tumor": BrainTumorInstanceSegmentationService,
+    "pothole": PotholeInstanceSegmentationService,
 }
 
 
 @lru_cache(maxsize=None)
-def _cached_service(model: SegmentationModel) -> BaseVisionService:
+def _cached_instance_segmentation_service(model: InstanceSegmentationModel) -> BaseVisionService:
     return _SERVICE_CLASSES[model](model)
 
 
-def get_image_service(
-    model: ImageSegmentationModel = "yolo26x-seg",
+def get_instance_segmentation_image_service(
+    model: ImageInstanceSegmentationModel = "yolo26x-seg",
 ) -> BaseVisionService:
-    return _cached_service(model)
+    return _cached_instance_segmentation_service(model)
 
 
-def get_media_service(
-    model: MediaSegmentationModel = "yolo26x-seg",
+def get_instance_segmentation_media_service(
+    model: MediaInstanceSegmentationModel = "yolo26x-seg",
 ) -> BaseVisionService:
-    return _cached_service(model)
+    return _cached_instance_segmentation_service(model)
 
 
-def get_brain_tumor_service(
-    model: BrainTumorModel = "brain-tumor",
-) -> BrainTumorSegmentationService:
-    return _cached_service(model)
+def get_brain_tumor_instance_segmentation_service(
+    model: BrainTumorInstanceSegmentationModel = "brain-tumor",
+) -> BrainTumorInstanceSegmentationService:
+    return _cached_instance_segmentation_service(model)
 
 
-async def _resolve_classes(service: BaseVisionService, classes: list[str] | None):
+async def _resolve_instance_segmentation_classes(service: BaseVisionService, classes: list[str] | None):
     if classes is None:
         return None
     try:
@@ -83,7 +82,7 @@ async def _resolve_classes(service: BaseVisionService, classes: list[str] | None
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
-def _plot_options(
+def _instance_segmentation_plot_options(
     show_conf: bool = True,
     line_width: int | None = None,
     font_size: int | None = None,
@@ -105,7 +104,7 @@ def _plot_options(
     }
 
 
-def _pothole_classes(classes: list[str] | None) -> list[int] | None:
+def _pothole_instance_segmentation_classes(classes: list[str] | None) -> list[int] | None:
     if classes is None:
         return None
     try:
@@ -116,16 +115,16 @@ def _pothole_classes(classes: list[str] | None) -> list[int] | None:
         ) from error
 
 
-def _pothole_options(imgsz, classes, max_det, retina_masks):
+def _pothole_instance_segmentation_options(imgsz, classes, max_det, retina_masks):
     return {
         "imgsz": imgsz or 640,
-        "classes": _pothole_classes(classes),
+        "classes": _pothole_instance_segmentation_classes(classes),
         "max_det": max_det or 300,
         "retina_masks": bool(retina_masks),
     }
 
 
-def _validate_model_options(model, classes, imgsz, max_det, retina_masks):
+def _validate_instance_segmentation_model_options(model, classes, imgsz, max_det, retina_masks):
     if model == "brain-tumor" and classes is not None:
         raise HTTPException(
             status_code=422, detail="Class filtering is not supported for brain-tumor."
@@ -139,13 +138,13 @@ def _validate_model_options(model, classes, imgsz, max_det, retina_masks):
         )
 
 
-@router.post("/predict", response_model=list[SegmentationDto])
-async def predict_from_file(
-    source: UploadFile = File(..., description="Image to segment"),
+@router.post("/predict", response_model=list[InstanceSegmentationDto])
+async def predict_instance_segmentations_from_file(
+    source: UploadFile = File(..., description="Image for instance segmentation"),
     output: ImageOutput = Query("json", description="Return JSON or an annotated JPEG image."),
-    model: ImageSegmentationModel = Query("yolo26x-seg"),
+    model: ImageInstanceSegmentationModel = Query("yolo26x-seg"),
     conf: float = Query(0.5, ge=0, le=1),
-    classes: list[str] | None = Query(None, description=CLASSES_DESCRIPTION),
+    classes: list[str] | None = Query(None, description=INSTANCE_SEGMENTATION_CLASSES_DESCRIPTION),
     imgsz: int | None = Query(None, gt=0),
     max_det: int | None = Query(None, gt=0),
     retina_masks: bool | None = Query(None),
@@ -157,17 +156,21 @@ async def predict_from_file(
     masks: bool = Query(True),
     boxes: bool = Query(True),
     color_mode: ColorMode = Query("class"),
-    service: BaseVisionService = Depends(get_image_service),
+    service: BaseVisionService = Depends(get_instance_segmentation_image_service),
 ):
-    _validate_model_options(model, classes, imgsz, max_det, retina_masks)
-    options = _pothole_options(imgsz, classes, max_det, retina_masks) if model == "pothole" else {}
+    _validate_instance_segmentation_model_options(model, classes, imgsz, max_det, retina_masks)
+    options = (
+        _pothole_instance_segmentation_options(imgsz, classes, max_det, retina_masks)
+        if model == "pothole"
+        else {}
+    )
     resolved_classes = None
     if model == "yolo26x-seg":
-        resolved_classes = await _resolve_classes(service, classes)
+        resolved_classes = await _resolve_instance_segmentation_classes(service, classes)
     result = await service.predict_image(
         source,
         output,
-        _plot_options(show_conf, line_width, font_size, font, labels, masks, boxes, color_mode),
+        _instance_segmentation_plot_options(show_conf, line_width, font_size, font, labels, masks, boxes, color_mode),
         conf,
         **({"classes": resolved_classes} if model == "yolo26x-seg" else {}),
         **options,
@@ -175,13 +178,13 @@ async def predict_from_file(
     return Response(content=result, media_type="image/jpeg") if output == "image" else result
 
 
-@router.get("/predict", response_model=list[SegmentationDto])
-async def predict_from_url(
+@router.get("/predict", response_model=list[InstanceSegmentationDto])
+async def predict_instance_segmentations_from_url(
     source: AnyUrl,
     output: ImageOutput = Query("json"),
-    model: ImageSegmentationModel = Query("yolo26x-seg"),
+    model: ImageInstanceSegmentationModel = Query("yolo26x-seg"),
     conf: float = Query(0.5, ge=0, le=1),
-    classes: list[str] | None = Query(None, description=CLASSES_DESCRIPTION),
+    classes: list[str] | None = Query(None, description=INSTANCE_SEGMENTATION_CLASSES_DESCRIPTION),
     imgsz: int | None = Query(None, gt=0),
     max_det: int | None = Query(None, gt=0),
     retina_masks: bool | None = Query(None),
@@ -193,17 +196,21 @@ async def predict_from_url(
     masks: bool = Query(True),
     boxes: bool = Query(True),
     color_mode: ColorMode = Query("class"),
-    service: BaseVisionService = Depends(get_image_service),
+    service: BaseVisionService = Depends(get_instance_segmentation_image_service),
 ):
-    _validate_model_options(model, classes, imgsz, max_det, retina_masks)
-    options = _pothole_options(imgsz, classes, max_det, retina_masks) if model == "pothole" else {}
+    _validate_instance_segmentation_model_options(model, classes, imgsz, max_det, retina_masks)
+    options = (
+        _pothole_instance_segmentation_options(imgsz, classes, max_det, retina_masks)
+        if model == "pothole"
+        else {}
+    )
     resolved_classes = None
     if model == "yolo26x-seg":
-        resolved_classes = await _resolve_classes(service, classes)
+        resolved_classes = await _resolve_instance_segmentation_classes(service, classes)
     result = await service.predict_url(
         str(source),
         output,
-        _plot_options(show_conf, line_width, font_size, font, labels, masks, boxes, color_mode),
+        _instance_segmentation_plot_options(show_conf, line_width, font_size, font, labels, masks, boxes, color_mode),
         conf,
         **({"classes": resolved_classes} if model == "yolo26x-seg" else {}),
         **options,
@@ -212,27 +219,27 @@ async def predict_from_url(
 
 
 @router.websocket("/predict/webcam")
-async def predict_from_webcam(websocket: WebSocket):
+async def predict_instance_segmentations_from_webcam(websocket: WebSocket):
     await websocket.accept()
     model = websocket.query_params.get("model", "yolo26x-seg")
-    if model not in MEDIA_MODEL_NAMES:
+    if model not in INSTANCE_SEGMENTATION_MEDIA_MODEL_NAMES:
         await websocket.close(code=1008, reason=f"Unsupported model for webcam: {model}")
         return
-    service = _cached_service(model)
+    service = _cached_instance_segmentation_service(model)
     tracking = websocket.query_params.get("tracking", "false").lower() == "true"
     tracker = websocket.query_params.get("tracker", "bytetrack")
     classes = websocket.query_params.getlist("classes") or None
     try:
         if model == "yolo26x-seg":
-            classes = await _resolve_classes(service, classes)
+            classes = await _resolve_instance_segmentation_classes(service, classes)
         elif classes is not None:
-            classes = _pothole_classes(classes)
+            classes = _pothole_instance_segmentation_classes(classes)
         while True:
             frame = await websocket.receive_bytes()
-            segmentations = await run_in_threadpool(
+            instance_segmentations = await run_in_threadpool(
                 service.predict_frame_bytes, frame, 0.5, tracking, tracker, classes
             )
-            await websocket.send_json([item.model_dump() for item in segmentations])
+            await websocket.send_json([item.model_dump() for item in instance_segmentations])
     except HTTPException as error:
         await websocket.close(code=1008, reason=str(error.detail))
     except WebSocketDisconnect:
@@ -243,18 +250,20 @@ async def predict_from_webcam(websocket: WebSocket):
 
 
 @router.post("/predict/video", response_model=dict)
-async def predict_from_video(
-    source: UploadFile = File(..., description="Video to segment"),
+async def predict_instance_segmentations_from_video(
+    source: UploadFile = File(..., description="Video for instance segmentation"),
     output: VideoOutput = Query("json"),
-    model: MediaSegmentationModel = Query("yolo26x-seg"),
+    model: MediaInstanceSegmentationModel = Query("yolo26x-seg"),
     conf: float = Query(0.5, ge=0, le=1),
-    classes: list[str] | None = Query(None, description=CLASSES_DESCRIPTION),
+    classes: list[str] | None = Query(None, description=INSTANCE_SEGMENTATION_CLASSES_DESCRIPTION),
     tracking: bool = Query(False),
     tracker: TrackerType = Query("bytetrack"),
-    service: BaseVisionService = Depends(get_media_service),
+    service: BaseVisionService = Depends(get_instance_segmentation_media_service),
 ):
     resolved_classes = (
-        await _resolve_classes(service, classes) if model == "yolo26x-seg" else _pothole_classes(classes)
+        await _resolve_instance_segmentation_classes(service, classes)
+        if model == "yolo26x-seg"
+        else _pothole_instance_segmentation_classes(classes)
     )
     if output == "video":
         video_path = await service.predict_annotated_video(
@@ -263,7 +272,7 @@ async def predict_from_video(
         return FileResponse(
             video_path,
             media_type="video/mp4",
-            filename="segmentation.mp4",
+            filename="instance_segmentation.mp4",
             background=BackgroundTask(os.remove, video_path),
         )
     video_path = await save_uploadfile_to_temp(source)
@@ -278,18 +287,20 @@ async def predict_from_video(
 
 
 @router.get("/predict/video", response_model=dict)
-async def predict_from_video_url(
+async def predict_instance_segmentations_from_video_url(
     source: AnyUrl,
     output: VideoOutput = Query("json"),
-    model: MediaSegmentationModel = Query("yolo26x-seg"),
+    model: MediaInstanceSegmentationModel = Query("yolo26x-seg"),
     conf: float = Query(0.5, ge=0, le=1),
-    classes: list[str] | None = Query(None, description=CLASSES_DESCRIPTION),
+    classes: list[str] | None = Query(None, description=INSTANCE_SEGMENTATION_CLASSES_DESCRIPTION),
     tracking: bool = Query(False),
     tracker: TrackerType = Query("bytetrack"),
-    service: BaseVisionService = Depends(get_media_service),
+    service: BaseVisionService = Depends(get_instance_segmentation_media_service),
 ):
     resolved_classes = (
-        await _resolve_classes(service, classes) if model == "yolo26x-seg" else _pothole_classes(classes)
+        await _resolve_instance_segmentation_classes(service, classes)
+        if model == "yolo26x-seg"
+        else _pothole_instance_segmentation_classes(classes)
     )
     if output == "video":
         result = await service.predict_video_url(
@@ -298,7 +309,7 @@ async def predict_from_video_url(
         return FileResponse(
             result,
             media_type="video/mp4",
-            filename="segmentation.mp4",
+            filename="instance_segmentation.mp4",
             background=BackgroundTask(os.remove, result),
         )
     return {
@@ -317,10 +328,10 @@ async def predict_from_video_url(
 
 
 @router.post("/predict/batch", response_model=dict)
-async def predict_from_zip(
-    source: UploadFile = File(..., description="ZIP archive containing images to segment"),
-    model: BrainTumorModel = Query("brain-tumor"),
-    service: BrainTumorSegmentationService = Depends(get_brain_tumor_service),
+async def predict_brain_tumor_instance_segmentations_from_zip(
+    source: UploadFile = File(..., description="ZIP archive containing images for instance segmentation"),
+    model: BrainTumorInstanceSegmentationModel = Query("brain-tumor"),
+    service: BrainTumorInstanceSegmentationService = Depends(get_brain_tumor_instance_segmentation_service),
 ):
     archive_bytes = await source.read()
     return {
@@ -331,7 +342,7 @@ async def predict_from_zip(
 
 
 @router.get("/predict/batch/progress/{job_id}")
-async def batch_prediction_progress(job_id: str):
+async def instance_segmentation_batch_prediction_progress(job_id: str):
     if video_job_manager.get(job_id) is None:
         raise HTTPException(status_code=404, detail="Prediction job was not found.")
     return StreamingResponse(
@@ -342,7 +353,7 @@ async def batch_prediction_progress(job_id: str):
 
 
 @router.get("/predict/video/progress/{job_id}")
-async def video_progress(job_id: str):
+async def instance_segmentation_video_progress(job_id: str):
     if video_job_manager.get(job_id) is None:
         raise HTTPException(status_code=404, detail="Video prediction job was not found.")
     return StreamingResponse(

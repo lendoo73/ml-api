@@ -80,8 +80,8 @@ object. Then send each frame as binary image bytes. Each frame receives one
 combined JSON response; no server-generated webcam frame index is included.
 
 Supported model identifiers: `object-detection`, `road-sign-detection`,
-`face-mask-detection`, `pose-estimation`, `segmentation`,
-`pothole-segmentation`, `brain-tumor-segmentation`, `classification`,
+`face-mask-detection`, `pose-estimation`, `instance-segmentation`,
+`pothole-instance-segmentation`, `brain-tumor-instance-segmentation`, `classification`,
 `chest-xray-classification`, `weather-classification`,
 `oriented-bounding-box`, and `car-parking-lot`.
 """

@@ -20,11 +20,11 @@ from pose_estimation.services.pose_angle_service import (
     PoseAngleService,
 )
 from pose_estimation.services.pose_estimation_service import PoseEstimationService
-from instance_segmentation.services.brain_tumor_segmentation_service import (
-    BrainTumorSegmentationService,
+from instance_segmentation.services.brain_tumor_instance_segmentation_service import (
+    BrainTumorInstanceSegmentationService,
 )
-from instance_segmentation.services.pothole_segmentation_service import PotholeSegmentationService
-from instance_segmentation.services.segmentation_service import SegmentationService
+from instance_segmentation.services.pothole_instance_segmentation_service import PotholeInstanceSegmentationService
+from instance_segmentation.services.instance_segmentation_service import InstanceSegmentationService
 
 
 class ModelId(str, Enum):
@@ -32,9 +32,9 @@ class ModelId(str, Enum):
     ROAD_SIGN_DETECTION = "road-sign-detection"
     FACE_MASK_DETECTION = "face-mask-detection"
     POSE_ESTIMATION = "pose-estimation"
-    SEGMENTATION = "segmentation"
-    POTHOLE_SEGMENTATION = "pothole-segmentation"
-    BRAIN_TUMOR_SEGMENTATION = "brain-tumor-segmentation"
+    INSTANCE_SEGMENTATION = "instance-segmentation"
+    POTHOLE_INSTANCE_SEGMENTATION = "pothole-instance-segmentation"
+    BRAIN_TUMOR_INSTANCE_SEGMENTATION = "brain-tumor-instance-segmentation"
     CLASSIFICATION = "classification"
     CHEST_XRAY_CLASSIFICATION = "chest-xray-classification"
     WEATHER_CLASSIFICATION = "weather-classification"
@@ -64,11 +64,11 @@ class PoseOptions(Options):
     angles: list[list[int | str]] | None = None
 
 
-class SegmentationOptions(DetectionOptions):
+class InstanceSegmentationOptions(DetectionOptions):
     pass
 
 
-class PotholeOptions(Options):
+class PotholeInstanceSegmentationOptions(Options):
     conf: float = Field(0.5, ge=0, le=1)
     imgsz: int = Field(640, gt=0)
     classes: list[int] | None = None
@@ -108,14 +108,18 @@ MODEL_SPECS = {
     ModelId.POSE_ESTIMATION.value: ModelSpec(
         PoseEstimationService, PoseOptions, "pose"
     ),
-    ModelId.SEGMENTATION.value: ModelSpec(
-        SegmentationService, SegmentationOptions, "segmentation"
+    ModelId.INSTANCE_SEGMENTATION.value: ModelSpec(
+        InstanceSegmentationService, InstanceSegmentationOptions, "instance_segmentation"
     ),
-    ModelId.POTHOLE_SEGMENTATION.value: ModelSpec(
-        PotholeSegmentationService, PotholeOptions, "pothole"
+    ModelId.POTHOLE_INSTANCE_SEGMENTATION.value: ModelSpec(
+        PotholeInstanceSegmentationService,
+        PotholeInstanceSegmentationOptions,
+        "pothole_instance_segmentation",
     ),
-    ModelId.BRAIN_TUMOR_SEGMENTATION.value: ModelSpec(
-        BrainTumorSegmentationService, SegmentationOptions, "segmentation"
+    ModelId.BRAIN_TUMOR_INSTANCE_SEGMENTATION.value: ModelSpec(
+        BrainTumorInstanceSegmentationService,
+        InstanceSegmentationOptions,
+        "instance_segmentation",
     ),
     ModelId.CLASSIFICATION.value: ModelSpec(
         ClassificationService, ClassificationOptions, "standard", {"model": "yolo26x-cls"}
@@ -213,7 +217,7 @@ class MultiModelPredictionService:
             if tracking:
                 self.owned_executors.append(executor)
 
-            if spec.task in {"detection", "segmentation", "pothole"}:
+            if spec.task in {"detection", "instance_segmentation", "pothole_instance_segmentation"}:
                 classes = options.get("classes")
                 if classes is not None:
                     try:
@@ -264,9 +268,9 @@ class MultiModelPredictionService:
                 else service.model_repository.predict(frame, conf)
             )
             return service.pose_angle_service.add_angles(poses, options["_angles"])
-        if task in {"detection", "segmentation", "pothole"} and options.get("tracking"):
+        if task in {"detection", "instance_segmentation", "pothole_instance_segmentation"} and options.get("tracking"):
             tracking_options = {}
-            if task == "pothole":
+            if task == "pothole_instance_segmentation":
                 tracking_options = {
                     "imgsz": options["imgsz"],
                     "max_det": options["max_det"],
@@ -281,7 +285,7 @@ class MultiModelPredictionService:
             )
         if task == "oriented" and options.get("tracking"):
             return service.model_repository.track(frame, conf, options["tracker"])
-        if task == "pothole":
+        if task == "pothole_instance_segmentation":
             return service.predict_frame(
                 frame,
                 conf=conf,
@@ -290,7 +294,7 @@ class MultiModelPredictionService:
                 max_det=options["max_det"],
                 retina_masks=options["retina_masks"],
             )
-        if task in {"detection", "segmentation"}:
+        if task in {"detection", "instance_segmentation"}:
             return service.predict_frame(
                 frame, conf=conf, classes=options.get("classes")
             )

@@ -10,20 +10,20 @@ from oriented_bounding_box.models.dtos.oriented_bounding_box_dto import (
 )
 from oriented_bounding_box.models.dtos.oriented_tracking_dto import OrientedTrackingDto
 from pose_estimation.models.dtos.pose_dto import PoseDto
-from instance_segmentation.models.dtos.brain_tumor_segmentation_dto import (
-    BrainTumorSegmentationDto,
+from instance_segmentation.models.dtos.brain_tumor_instance_segmentation_dto import (
+    BrainTumorInstanceSegmentationDto,
 )
-from instance_segmentation.models.dtos.pothole_segmentation_dto import PotholeSegmentationDto
-from instance_segmentation.models.dtos.segmentation_dto import SegmentationDto
+from instance_segmentation.models.dtos.pothole_instance_segmentation_dto import PotholeInstanceSegmentationDto
+from instance_segmentation.models.dtos.instance_segmentation_dto import InstanceSegmentationDto
 
 
 PredictionDto = (
     ClassificationDto
     | DetectionDto
     | PoseDto
-    | SegmentationDto
-    | BrainTumorSegmentationDto
-    | PotholeSegmentationDto
+    | InstanceSegmentationDto
+    | BrainTumorInstanceSegmentationDto
+    | PotholeInstanceSegmentationDto
     | OrientedBoundingBoxDto
     | OrientedTrackingDto
     | CarParkingLotDto

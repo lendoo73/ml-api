@@ -11,11 +11,18 @@ server-side selectors; do not send weight filenames or filesystem paths.
 | Object detection | `yolo26x`, `face-mask-detect`, `road-sign-detect`, `knife` | Image, video, webcam, image search |
 | Classification | `yolo26x-cls`, `chest-xray`, `weather` | `chest-xray`: image upload, image URL, image search. `yolo26x-cls` and `weather`: image upload, image URL, image search, video, webcam |
 | Oriented bounding box | `yolo26x-obb`, `car-parking-lot` | Image, video, webcam |
-| Segmentation | `yolo26x-seg`, `brain-tumor`, `pothole` | `brain-tumor`: image and ZIP batch only. `yolo26x-seg` and `pothole`: image, video, webcam |
+| Instance segmentation | `yolo26x-seg`, `brain-tumor`, `pothole` | `brain-tumor`: image and ZIP batch only. `yolo26x-seg` and `pothole`: image, video, webcam |
+| Semantic segmentation | `yolo26{n,s,m,l,x}-sem`, `yolo26{n,s,m,l,x}-sem-ade20k` | Image, video, webcam |
+
+Semantic segmentation models use the YOLO26 `n`, `s`, `m`, `l`, and `x` sizes
+trained on Cityscapes or ADE20K. Selectors map to the corresponding official
+Ultralytics weight files and are downloaded automatically when missing. JSON
+responses contain a dense `class_map` (one class ID per pixel), its `width` and
+`height`, and a `class_names` mapping; they are not instance masks or boxes.
 
 Use the model list for the specific source endpoint. For example, do not offer
 `chest-xray` as a video or webcam choice, or `brain-tumor` for video or webcam.
-The segmentation batch endpoint is available only for `brain-tumor`.
+The instance-segmentation batch endpoint is available only for `brain-tumor`.
 
 ## Endpoint pattern
 
@@ -28,6 +35,13 @@ The selected model is a query parameter for all these requests:
 /api/{domain}/predict/video?model={model-name}
 /api/{domain}/predict/webcam?model={model-name}
 ```
+
+Semantic segmentation is available at `/api/semantic_segmentation/predict` for
+image upload (`POST`) and URL (`GET`), `/api/semantic_segmentation/predict/video`
+for video upload (`POST`) and URL (`GET`), and
+`/api/semantic_segmentation/predict/webcam` for WebSocket webcam frames. Video
+JSON requests return a `job_id`, polled at
+`/api/semantic_segmentation/predict/video/progress/{job_id}`.
 
 Omitting `model` selects the domain's default model. Prefer sending it
 explicitly so the selected model is clear in the request and frontend state.
@@ -61,18 +75,18 @@ curl -X POST "https://<api-host>/api/oriented_bounding_box/predict?model=car-par
   -F "source=@parking.jpg"
 ```
 
-Run pothole segmentation with its model-specific options. Pothole `classes`
+Run pothole instance segmentation with its model-specific options. Pothole `classes`
 must be zero-based numeric IDs:
 
 ```bash
-curl -X POST "https://<api-host>/api/segmentation/predict?model=pothole&imgsz=640&max_det=300&retina_masks=true&classes=0" \
+curl -X POST "https://<api-host>/api/instance_segmentation/predict?model=pothole&imgsz=640&max_det=300&retina_masks=true&classes=0" \
   -F "source=@road.jpg"
 ```
 
 The brain-tumor model supports ZIP batch prediction:
 
 ```bash
-curl -X POST "https://<api-host>/api/segmentation/predict/batch?model=brain-tumor" \
+curl -X POST "https://<api-host>/api/instance_segmentation/predict/batch?model=brain-tumor" \
   -F "source=@scans.zip"
 ```
 
@@ -82,26 +96,30 @@ WebSocket examples use the same selector in the connection URL:
 /api/object_detection/predict/webcam?model=road-sign-detect
 /api/classification/predict/webcam?model=weather
 /api/oriented_bounding_box/predict/webcam?model=car-parking-lot
-/api/segmentation/predict/webcam?model=pothole
+/api/instance_segmentation/predict/webcam?model=pothole
+/api/semantic_segmentation/predict/webcam?model=yolo26x-sem-ade20k
 ```
 
 Send each webcam frame as binary image bytes; each frame receives a JSON
-prediction response. JSON video prediction requests return a `job_id`; poll the
-domain's `/predict/video/progress/{job_id}` endpoint for progress and results.
+prediction response. Semantic webcam responses wrap the frame's dense `class_map`
+result in a one-element array. JSON video prediction requests return a `job_id`;
+poll the domain's `/predict/video/progress/{job_id}` endpoint for progress and
+results.
 
-## Previous model-specific URLs
+## Legacy model-specific URLs (removed)
 
-Use these replacements when migrating callers:
+These `/api/segmentation` URLs are historical and are no longer supported. Use
+the replacement instance-segmentation endpoints when migrating callers:
 
-| Previous URL | Replacement |
+| Legacy URL (removed) | Replacement |
 | --- | --- |
 | `/api/object_detection/face_mask/predict` | `/api/object_detection/predict?model=face-mask-detect` |
 | `/api/object_detection/road_signs/predict` | `/api/object_detection/predict?model=road-sign-detect` |
 | `/api/classification/chest_xray/predict` | `/api/classification/predict?model=chest-xray` |
 | `/api/classification/weather/predict` | `/api/classification/predict?model=weather` |
 | `/api/car_parking_lot/predict` | `/api/oriented_bounding_box/predict?model=car-parking-lot` |
-| `/api/segmentation/pothole/predict` | `/api/segmentation/predict?model=pothole` |
-| `/api/segmentation/brain_tumor/predict` | `/api/segmentation/predict?model=brain-tumor` |
+| `/api/segmentation/pothole/predict` | `/api/instance_segmentation/predict?model=pothole` |
+| `/api/segmentation/brain_tumor/predict` | `/api/instance_segmentation/predict?model=brain-tumor` |
 
 ## Multi-model prediction
 
@@ -164,7 +182,7 @@ For webcam prediction, send an initial WebSocket JSON message with `models` as
 a list and `model_options` as an object, then send each frame as binary image
 bytes. Each frame receives one combined JSON response. Supported top-level
 model identifiers are `object-detection`, `road-sign-detection`,
-`face-mask-detection`, `pose-estimation`, `segmentation`,
-`pothole-segmentation`, `brain-tumor-segmentation`, `classification`,
+`face-mask-detection`, `pose-estimation`, `instance-segmentation`,
+`pothole-instance-segmentation`, `brain-tumor-instance-segmentation`, `classification`,
 `chest-xray-classification`, `weather-classification`,
 `oriented-bounding-box`, and `car-parking-lot`.

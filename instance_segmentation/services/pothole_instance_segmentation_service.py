@@ -1,15 +1,17 @@
-from instance_segmentation.repositories.pothole_segmentation_repository import PotholeSegmentationRepository
-from instance_segmentation.services.segmentation_service import SegmentationService
-from instance_segmentation.repositories.yolo_segmentation_model_repository import SegmentationModel
+from instance_segmentation.repositories.pothole_instance_segmentation_repository import (
+    PotholeInstanceSegmentationRepository,
+)
+from instance_segmentation.services.instance_segmentation_service import InstanceSegmentationService
+from instance_segmentation.repositories.yolo_instance_segmentation_model_repository import InstanceSegmentationModel
 from services.tracking_service import TrackingService
 
 
-class PotholeSegmentationService(SegmentationService):
-    def __init__(self, model: SegmentationModel = "pothole"):
+class PotholeInstanceSegmentationService(InstanceSegmentationService):
+    def __init__(self, model: InstanceSegmentationModel = "pothole"):
         if model != "pothole":
-            raise ValueError(f"Unsupported model for PotholeSegmentationService: {model}")
+            raise ValueError(f"Unsupported model for PotholeInstanceSegmentationService: {model}")
         super().__init__()
-        self.model_repository = PotholeSegmentationRepository(model=model)
+        self.model_repository = PotholeInstanceSegmentationRepository(model=model)
         self.tracking_service = TrackingService(self.model_repository)
 
     def predict_frame(self, frame, output="json", plot_options=None, conf=0.5, **options):

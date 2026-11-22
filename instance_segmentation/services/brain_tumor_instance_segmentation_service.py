@@ -3,18 +3,18 @@ from zipfile import BadZipFile, ZipFile
 
 from fastapi.concurrency import run_in_threadpool
 
-from instance_segmentation.repositories.brain_tumor_segmentation_repository import (
-    BrainTumorSegmentationRepository,
+from instance_segmentation.repositories.brain_tumor_instance_segmentation_repository import (
+    BrainTumorInstanceSegmentationRepository,
 )
-from instance_segmentation.repositories.yolo_segmentation_model_repository import SegmentationModel
+from instance_segmentation.repositories.yolo_instance_segmentation_model_repository import InstanceSegmentationModel
 from services.base_vision_service import BaseVisionService
 
 
-class BrainTumorSegmentationService(BaseVisionService):
-    def __init__(self, model: SegmentationModel = "brain-tumor"):
+class BrainTumorInstanceSegmentationService(BaseVisionService):
+    def __init__(self, model: InstanceSegmentationModel = "brain-tumor"):
         if model != "brain-tumor":
-            raise ValueError(f"Unsupported model for BrainTumorSegmentationService: {model}")
-        super().__init__(BrainTumorSegmentationRepository(model=model))
+            raise ValueError(f"Unsupported model for BrainTumorInstanceSegmentationService: {model}")
+        super().__init__(BrainTumorInstanceSegmentationRepository(model=model))
 
     async def predict_zip(self, archive_bytes: bytes, progress_callback=None) -> list[dict]:
         try:

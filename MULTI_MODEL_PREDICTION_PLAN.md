@@ -18,7 +18,7 @@ server-configured detector weights.
   For example, `object-detection` maps to the general YOLO26 detector, while
   `road-sign-detection` maps to the custom road-sign detector.
 - The literal can include general or custom models from any supported task,
-  including specialized models such as pothole segmentation. Being
+  including specialized models such as pothole instance segmentation. Being
   single-class does not prevent a model from being supported.
 - Do not expose arbitrary model loading or caller-provided model paths.
 - Validate the requested model list: it must be non-empty, contain only
@@ -43,7 +43,7 @@ Example model selection and options:
 
 ```json
 {
-  "models": ["object-detection", "pose-estimation", "segmentation"],
+  "models": ["object-detection", "pose-estimation", "instance-segmentation"],
   "model_options": {
     "object-detection": {
       "classes": ["knife"],
@@ -56,7 +56,7 @@ Example model selection and options:
         ["right_shoulder", "right_elbow", "right_wrist"]
       ]
     },
-    "segmentation": {
+    "instance-segmentation": {
       "classes": ["person", "knife"]
     }
   }
@@ -130,9 +130,9 @@ entire video in memory.
   multi-model orchestration in the service layer.
 - Reuse existing model services, pose/detection DTOs, upload decoding, video
   job manager, and progress endpoint where their contracts fit.
-- Reuse class filtering already supported by general segmentation. Add each
+- Reuse class filtering already supported by instance segmentation. Add each
   other model's options through its service adapter; for example, pothole
-  segmentation can be allowlisted and receive its supported class-index
+  instance segmentation can be allowlisted and receive its supported class-index
   options.
 - Pose returns all keypoints. The optional `angles` setting adds requested
   angle measurements; clients can filter keypoints locally.

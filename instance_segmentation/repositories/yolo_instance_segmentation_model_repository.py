@@ -8,32 +8,34 @@ import threading
 from typing import Literal
 from ultralytics import YOLO
 
-from instance_segmentation.models.entities.segmentation import Segmentation
+from instance_segmentation.models.entities.instance_segmentation import InstanceSegmentation
 from utils.model_weights import model_weights_dir
 
 
-SegmentationModel = Literal["yolo26x-seg", "brain-tumor", "pothole"]
-MODEL_WEIGHT_PATHS = {
+InstanceSegmentationModel = Literal["yolo26x-seg", "brain-tumor", "pothole"]
+INSTANCE_SEGMENTATION_WEIGHTS_DIR = model_weights_dir("instance_segmentation")
+LEGACY_INSTANCE_SEGMENTATION_MODEL_ENV = "YOLO_SEGMENTATION_MODEL"
+# Preserve compatibility with deployments that still set the previous environment variable.
+INSTANCE_SEGMENTATION_MODEL_WEIGHT_PATHS = {
     "yolo26x-seg": os.getenv(
-        "YOLO_SEGMENTATION_MODEL",
-        str(model_weights_dir("segmentation") / "yolo26x-seg.pt"),
+        "YOLO_INSTANCE_SEGMENTATION_MODEL",
+        os.getenv(
+            LEGACY_INSTANCE_SEGMENTATION_MODEL_ENV,
+            str(INSTANCE_SEGMENTATION_WEIGHTS_DIR / "yolo26x-seg.pt"),
+        ),
     ),
-    "brain-tumor": str(
-        model_weights_dir("segmentation") / "yolo26x-brain_tumor-seg.pt"
-    ),
-    "pothole": str(
-        model_weights_dir("segmentation") / "yolo26x_pothole_segmentation.pt"
-    ),
+    "brain-tumor": str(INSTANCE_SEGMENTATION_WEIGHTS_DIR / "yolo26x-brain_tumor-instance-segmentation.pt"),
+    "pothole": str(INSTANCE_SEGMENTATION_WEIGHTS_DIR / "yolo26x_pothole_instance_segmentation.pt"),
 }
 
 
-class YoloSegmentationModelRepository:
+class YoloInstanceSegmentationModelRepository:
     def __init__(
         self,
-        model: SegmentationModel = "yolo26x-seg",
+        model: InstanceSegmentationModel = "yolo26x-seg",
         model_path: str | None = None,
     ):
-        self._model_path = model_path or MODEL_WEIGHT_PATHS[model]
+        self._model_path = model_path or INSTANCE_SEGMENTATION_MODEL_WEIGHT_PATHS[model]
         self._thread_models = threading.local()
 
     @property
@@ -46,8 +48,8 @@ class YoloSegmentationModelRepository:
 
     def predict(
         self, source, conf: float = 0.5, classes: list[int] | None = None
-    ) -> list[Segmentation]:
-        return self._segmentations_from_result(self._predict_result(source, conf, classes))
+    ) -> list[InstanceSegmentation]:
+        return self._instance_segmentations_from_result(self._predict_result(source, conf, classes))
 
     def predict_annotated_image(
         self,
@@ -80,8 +82,8 @@ class YoloSegmentationModelRepository:
                 progress_callback(frame_index + 1, total_frames)
             frames.append({
                 "frame_index": frame_index,
-                "segmentations": [
-                    item.model_dump() for item in self._segmentations_from_result(result)
+                "instance_segmentations": [
+                    item.model_dump() for item in self._instance_segmentations_from_result(result)
                 ],
             })
         return frames
@@ -96,7 +98,7 @@ class YoloSegmentationModelRepository:
         fps = capture.get(cv2.CAP_PROP_FPS) or 30.0
         width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
         height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        output_file = tempfile.NamedTemporaryFile(prefix="segmentation_", suffix=".mp4", delete=False)
+        output_file = tempfile.NamedTemporaryFile(prefix="instance_segmentation_", suffix=".mp4", delete=False)
         output_path = output_file.name
         output_file.close()
         writer = cv2.VideoWriter(output_path, cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height))
@@ -132,7 +134,7 @@ class YoloSegmentationModelRepository:
             verbose=False,
             **options,
         )[0]
-        return self._tracked_segmentations_from_result(result)
+        return self._tracked_instance_segmentations_from_result(result)
 
     def track_video(
         self, source, conf=0.5, tracker="bytetrack", progress_callback=None, classes=None
@@ -157,9 +159,9 @@ class YoloSegmentationModelRepository:
                     progress_callback(index + 1, total_frames)
                 frames.append({
                     "frame_index": index,
-                    "segmentations": [
+                    "instance_segmentations": [
                         item.model_dump()
-                        for item in self._tracked_segmentations_from_result(result)
+                        for item in self._tracked_instance_segmentations_from_result(result)
                     ],
                 })
         finally:
@@ -176,7 +178,7 @@ class YoloSegmentationModelRepository:
         fps = capture.get(cv2.CAP_PROP_FPS) or 30.0
         width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
         height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        output_file = tempfile.NamedTemporaryFile(prefix="segmentation_", suffix=".mp4", delete=False)
+        output_file = tempfile.NamedTemporaryFile(prefix="instance_segmentation_", suffix=".mp4", delete=False)
         output_path = output_file.name
         output_file.close()
         writer = cv2.VideoWriter(output_path, cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height))
@@ -192,11 +194,11 @@ class YoloSegmentationModelRepository:
                     persist=True, verbose=False,
                     **({"classes": classes} if classes is not None else {}),
                 )[0]
-                tracked_segmentations = self._tracked_segmentations_from_result(result)
+                tracked_instance_segmentations = self._tracked_instance_segmentations_from_result(result)
                 annotated_frame = np.asarray(result.plot(pil=True, **(plot_options or {})))
-                for segmentation in tracked_segmentations:
-                    if segmentation.trajectory:
-                        points = np.asarray(segmentation.trajectory, dtype=np.int32).reshape((-1, 1, 2))
+                for instance_segmentation in tracked_instance_segmentations:
+                    if instance_segmentation.trajectory:
+                        points = np.asarray(instance_segmentation.trajectory, dtype=np.int32).reshape((-1, 1, 2))
                         cv2.polylines(
                             annotated_frame,
                             [points],
@@ -223,8 +225,8 @@ class YoloSegmentationModelRepository:
         if not hasattr(self._thread_models, "trajectories"):
             self._thread_models.trajectories = defaultdict(list)
 
-    def _tracked_segmentations_from_result(self, result) -> list[Segmentation]:
-        segmentations = self._segmentations_from_result(result)
+    def _tracked_instance_segmentations_from_result(self, result) -> list[InstanceSegmentation]:
+        instance_segmentations = self._instance_segmentations_from_result(result)
         boxes = result.boxes
         track_ids = (
             boxes.id.int().cpu().tolist()
@@ -232,7 +234,7 @@ class YoloSegmentationModelRepository:
             else [None] * len(boxes)
         )
         tracked = []
-        for item, coordinates, track_id in zip(segmentations, boxes.xyxy, track_ids):
+        for item, coordinates, track_id in zip(instance_segmentations, boxes.xyxy, track_ids):
             trajectory = None
             if track_id is not None:
                 x_min, y_min, x_max, y_max = coordinates.tolist()
@@ -285,11 +287,11 @@ class YoloSegmentationModelRepository:
             capture.release()
 
     @staticmethod
-    def _segmentations_from_result(result) -> list[Segmentation]:
+    def _instance_segmentations_from_result(result) -> list[InstanceSegmentation]:
         if result.masks is None:
             return []
         return [
-            Segmentation(
+            InstanceSegmentation(
                 class_id=int(class_id),
                 class_name=result.names[int(class_id)],
                 confidence=float(confidence),

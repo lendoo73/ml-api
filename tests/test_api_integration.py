@@ -65,7 +65,7 @@ def short_video():
     [
         ("/api/object_detection/predict", "class_name"),
         ("/api/classification/predict", "class_name"),
-        ("/api/segmentation/predict", "class_name"),
+        ("/api/instance_segmentation/predict", "class_name"),
     ],
 )
 def test_image_prediction_endpoints_return_predictions(client, endpoint, response_key):
@@ -92,7 +92,7 @@ def test_image_prediction_endpoints_return_predictions(client, endpoint, respons
     [
         "/api/object_detection/predict",
         "/api/classification/predict",
-        "/api/segmentation/predict",
+        "/api/instance_segmentation/predict",
     ],
 )
 def test_image_endpoints_return_rendered_images(client, endpoint):
@@ -107,11 +107,17 @@ def test_image_endpoints_return_rendered_images(client, endpoint):
     assert response.content.startswith(b"\xff\xd8\xff")
 
 
-def test_segmentation_webcam_returns_segmentations(client):
+def test_instance_segmentation_websocket_route_is_registered(client):
+    webcam_path = "/api/instance_segmentation/predict/webcam"
+    assert any(route.path == webcam_path for route in client.app.routes)
+
+
+def test_instance_segmentation_webcam_returns_instance_segmentations(client):
+    webcam_path = "/api/instance_segmentation/predict/webcam"
     with IMAGE_PATH.open("rb") as image:
         image_bytes = image.read()
 
-    with client.websocket_connect("/api/segmentation/predict/webcam") as websocket:
+    with client.websocket_connect(webcam_path) as websocket:
         websocket.send_bytes(image_bytes)
         payload = websocket.receive_json()
 
@@ -120,35 +126,37 @@ def test_segmentation_webcam_returns_segmentations(client):
         assert {"class_id", "class_name", "confidence", "polygon"} <= payload[0].keys()
 
 
-def test_pothole_segmentation_contract_and_task_parameters_are_registered(client):
+def test_pothole_instance_segmentation_contract_and_task_parameters_are_registered(client):
     paths = client.app.openapi()["paths"]
-    assert "/api/segmentation/predict" in paths
-    assert "/api/segmentation/predict/video" in paths
-    assert "/api/segmentation/predict/video/progress/{job_id}" in paths
-    params = {item["name"] for item in paths["/api/segmentation/predict"]["post"]["parameters"]}
+    assert "/api/instance_segmentation/predict" in paths
+    assert "/api/segmentation/predict" not in paths
+    assert paths["/api/instance_segmentation/predict"]["post"]["tags"] == ["instance segmentation"]
+    assert "/api/instance_segmentation/predict/video" in paths
+    assert "/api/instance_segmentation/predict/video/progress/{job_id}" in paths
+    params = {item["name"] for item in paths["/api/instance_segmentation/predict"]["post"]["parameters"]}
     assert {"conf", "imgsz", "classes", "max_det", "retina_masks"} <= params
     model_parameter = next(
-        item for item in paths["/api/segmentation/predict"]["post"]["parameters"]
+        item for item in paths["/api/instance_segmentation/predict"]["post"]["parameters"]
         if item["name"] == "model"
     )
     assert model_parameter["schema"]["enum"] == ["yolo26x-seg", "brain-tumor", "pothole"]
     for method in ("post", "get"):
         video_params = {
             item["name"]
-            for item in paths["/api/segmentation/predict/video"][method]["parameters"]
+            for item in paths["/api/instance_segmentation/predict/video"][method]["parameters"]
         }
         assert {"tracking", "tracker"} <= video_params
         models = next(
             item["schema"]["enum"]
-            for item in paths["/api/segmentation/predict/video"][method]["parameters"]
+            for item in paths["/api/instance_segmentation/predict/video"][method]["parameters"]
             if item["name"] == "model"
         )
         assert models == ["yolo26x-seg", "pothole"]
 
 
-def test_pothole_segmentation_rejects_invalid_confidence(client):
+def test_pothole_instance_segmentation_rejects_invalid_confidence(client):
     response = client.get(
-        "/api/segmentation/predict",
+        "/api/instance_segmentation/predict",
         params={"source": REMOTE_IMAGE_URL, "conf": 2, "model": "pothole"},
     )
     assert response.status_code == 422
@@ -158,22 +166,24 @@ def test_pothole_segmentation_rejects_invalid_confidence(client):
     ("model", "weight_filename"),
     [
         ("yolo26x-seg", "yolo26x-seg.pt"),
-        ("brain-tumor", "yolo26x-brain_tumor-seg.pt"),
-        ("pothole", "yolo26x_pothole_segmentation.pt"),
+        ("brain-tumor", "yolo26x-brain_tumor-instance-segmentation.pt"),
+        ("pothole", "yolo26x_pothole_instance_segmentation.pt"),
     ],
 )
-def test_segmentation_model_selects_configured_weights(model, weight_filename):
-    from instance_segmentation.controllers.segmentation_rest_controller import get_image_service
+def test_instance_segmentation_model_selects_configured_weights(model, weight_filename):
+    from instance_segmentation.controllers.instance_segmentation_rest_controller import (
+        get_instance_segmentation_image_service,
+    )
 
-    service = get_image_service(model)
+    service = get_instance_segmentation_image_service(model)
 
     assert Path(service.model_repository._model_path).name == weight_filename
-    assert Path(service.model_repository._model_path).parent.name == "segmentation"
+    assert Path(service.model_repository._model_path).parent.name == "instance_segmentation"
 
 
-def test_brain_tumor_rejects_class_filtering(client):
+def test_brain_tumor_instance_segmentation_rejects_class_filtering(client):
     response = client.get(
-        "/api/segmentation/predict",
+        "/api/instance_segmentation/predict",
         params={
             "source": REMOTE_IMAGE_URL,
             "model": "brain-tumor",
@@ -184,9 +194,9 @@ def test_brain_tumor_rejects_class_filtering(client):
     assert response.status_code == 422
 
 
-def test_pothole_rejects_class_names(client):
+def test_pothole_instance_segmentation_rejects_class_names(client):
     response = client.get(
-        "/api/segmentation/predict",
+        "/api/instance_segmentation/predict",
         params={
             "source": REMOTE_IMAGE_URL,
             "model": "pothole",
@@ -197,9 +207,9 @@ def test_pothole_rejects_class_names(client):
     assert response.status_code == 422
 
 
-def test_segmentation_rejects_pothole_options_for_other_models(client):
+def test_instance_segmentation_rejects_pothole_instance_segmentation_options_for_other_models(client):
     response = client.get(
-        "/api/segmentation/predict",
+        "/api/instance_segmentation/predict",
         params={
             "source": REMOTE_IMAGE_URL,
             "model": "yolo26x-seg",
@@ -211,7 +221,7 @@ def test_segmentation_rejects_pothole_options_for_other_models(client):
 
 
 @pytest.mark.parametrize("endpoint", [
-    "/api/segmentation/predict/webcam?tracking=true&tracker=bytetrack",
+    "/api/instance_segmentation/predict/webcam?tracking=true&tracker=bytetrack",
     "/api/pose_estimation/predict/webcam?tracking=true&tracker=bytetrack",
 ])
 def test_tracking_webcam_returns_track_ids(client, endpoint):
@@ -227,15 +237,15 @@ def test_tracking_webcam_returns_track_ids(client, endpoint):
         assert any(item["track_id"] is not None for item in payload)
 
 
-def test_brain_tumor_segmentation_routes_are_registered(client):
+def test_brain_tumor_instance_segmentation_routes_are_registered(client):
     paths = client.app.openapi()["paths"]
 
-    assert "/api/segmentation/predict" in paths
-    assert "/api/segmentation/predict/batch" in paths
-    assert "/api/segmentation/predict/batch/progress/{job_id}" in paths
+    assert "/api/instance_segmentation/predict" in paths
+    assert "/api/instance_segmentation/predict/batch" in paths
+    assert "/api/instance_segmentation/predict/batch/progress/{job_id}" in paths
     video_models = next(
         item["schema"]["enum"]
-        for item in paths["/api/segmentation/predict/video"]["post"]["parameters"]
+        for item in paths["/api/instance_segmentation/predict/video"]["post"]["parameters"]
         if item["name"] == "model"
     )
     assert "brain-tumor" not in video_models
@@ -336,7 +346,7 @@ def test_chest_xray_model_is_rejected_for_video_prediction(client):
     [
         ("/api/object_detection/predict/video", "source", "object_detection.mp4"),
         ("/api/classification/predict/video", "source", "classification.mp4"),
-        ("/api/segmentation/predict/video", "source", "segmentation.mp4"),
+        ("/api/instance_segmentation/predict/video", "source", "instance_segmentation.mp4"),
     ],
 )
 def test_video_endpoints_return_rendered_videos(client, short_video, endpoint, field, filename):
@@ -357,7 +367,7 @@ def test_video_endpoints_return_rendered_videos(client, short_video, endpoint, f
     [
         ("/api/object_detection/predict/video", "source"),
         ("/api/classification/predict/video", "source"),
-        ("/api/segmentation/predict/video", "source"),
+        ("/api/instance_segmentation/predict/video", "source"),
     ],
 )
 def test_video_url_prediction_endpoints_submit_jobs(client, endpoint, parameter):
@@ -376,7 +386,7 @@ def test_video_url_prediction_endpoints_submit_jobs(client, endpoint, parameter)
     [
         "/api/object_detection/predict",
         "/api/classification/predict",
-        "/api/segmentation/predict",
+        "/api/instance_segmentation/predict",
     ],
 )
 def test_remote_image_prediction_endpoints_return_predictions(client, endpoint):
@@ -392,7 +402,7 @@ def test_remote_image_prediction_endpoints_return_predictions(client, endpoint):
     [
         ("/api/object_detection/predict/video", "source", "video/mp4"),
         ("/api/classification/predict/video", "source", "video/mp4"),
-        ("/api/segmentation/predict/video", "source", "video/mp4"),
+        ("/api/instance_segmentation/predict/video", "source", "video/mp4"),
     ],
 )
 def test_video_prediction_endpoints_submit_jobs(client, short_video, endpoint, field, content_type):
@@ -435,7 +445,7 @@ def test_media_search_rejects_empty_query_without_external_provider(client):
             {"angles", "output", "conf", "show_conf", "line_width", "font_size", "font", "kpt_radius", "kpt_line", "labels", "boxes", "color_mode", "txt_color"},
         ),
         (
-            "/api/segmentation/predict",
+            "/api/instance_segmentation/predict",
             "get",
             {"output", "conf", "show_conf", "line_width", "font_size", "font", "labels", "masks", "boxes", "color_mode"},
         ),
@@ -536,11 +546,11 @@ def test_object_detection_unknown_class_name_is_rejected(client):
     assert "Unknown class name" in response.json()["detail"]
 
 
-def test_segmentation_class_filter_is_available_on_prediction_routes(client):
+def test_instance_segmentation_class_filter_is_available_on_prediction_routes(client):
     paths = client.app.openapi()["paths"]
     for path in (
-        "/api/segmentation/predict",
-        "/api/segmentation/predict/video",
+        "/api/instance_segmentation/predict",
+        "/api/instance_segmentation/predict/video",
     ):
         for method in ("get", "post"):
             classes = next(
@@ -560,10 +570,10 @@ def test_segmentation_class_filter_is_available_on_prediction_routes(client):
 
 
 @pytest.mark.parametrize("class_filter", ["HoRsE", "17"])
-def test_segmentation_class_filter_limits_predictions(client, class_filter):
+def test_instance_segmentation_class_filter_limits_predictions(client, class_filter):
     with IMAGE_PATH.open("rb") as image:
         response = client.post(
-            f"/api/segmentation/predict?classes={class_filter}&conf=0.1",
+            f"/api/instance_segmentation/predict?classes={class_filter}&conf=0.1",
             files={"source": (IMAGE_PATH.name, image, "image/png")},
         )
 
@@ -572,10 +582,10 @@ def test_segmentation_class_filter_limits_predictions(client, class_filter):
     assert all(item["class_name"].casefold() == "horse" for item in response.json())
 
 
-def test_segmentation_unknown_class_name_is_rejected(client):
+def test_instance_segmentation_unknown_class_name_is_rejected(client):
     with IMAGE_PATH.open("rb") as image:
         response = client.post(
-            "/api/segmentation/predict?classes=not-a-model-class",
+            "/api/instance_segmentation/predict?classes=not-a-model-class",
             files={"source": (IMAGE_PATH.name, image, "image/png")},
         )
 
@@ -583,11 +593,11 @@ def test_segmentation_unknown_class_name_is_rejected(client):
     assert "Unknown class name" in response.json()["detail"]
 
 
-def test_segmentation_webcam_class_filter_limits_predictions(client):
+def test_instance_segmentation_webcam_class_filter_limits_predictions(client):
     with IMAGE_PATH.open("rb") as image:
         image_bytes = image.read()
 
-    with client.websocket_connect("/api/segmentation/predict/webcam?classes=horse") as websocket:
+    with client.websocket_connect("/api/instance_segmentation/predict/webcam?classes=horse") as websocket:
         websocket.send_bytes(image_bytes)
         payload = websocket.receive_json()
 
@@ -595,12 +605,12 @@ def test_segmentation_webcam_class_filter_limits_predictions(client):
     assert all(item["class_name"].casefold() == "horse" for item in payload)
 
 
-def test_segmentation_endpoints_do_not_expose_txt_color(client):
+def test_instance_segmentation_endpoints_do_not_expose_txt_color(client):
     paths = client.app.openapi()["paths"]
     for path, method in (
-        ("/api/segmentation/predict", "get"),
-        ("/api/segmentation/predict", "post"),
-        ("/api/segmentation/predict/batch", "post"),
+        ("/api/instance_segmentation/predict", "get"),
+        ("/api/instance_segmentation/predict", "post"),
+        ("/api/instance_segmentation/predict/batch", "post"),
     ):
         parameter_names = {
             parameter["name"]
@@ -631,6 +641,29 @@ def test_multi_model_image_returns_each_selected_model_prediction(client):
         pose = predictions["pose-estimation"][0]
         assert len(pose["keypoints"]) == 17
         assert "keypoint_names" not in pose
+
+
+@pytest.mark.parametrize(
+    "model_id",
+    [
+        "instance-segmentation",
+        "pothole-instance-segmentation",
+        "brain-tumor-instance-segmentation",
+    ],
+)
+def test_multi_model_instance_segmentation_identifiers_are_registered(model_id):
+    from multi_model.services.multi_model_prediction_service import parse_configuration
+
+    model_ids, _ = parse_configuration([model_id], {})
+
+    assert model_ids == [model_id]
+
+
+def test_multi_model_rejects_ambiguous_segmentation_identifier():
+    from multi_model.services.multi_model_prediction_service import parse_configuration
+
+    with pytest.raises(ValueError, match="Unsupported model identifier"):
+        parse_configuration(["segmentation"], {})
 
 
 def test_multi_model_image_selects_knife_from_model_options(client, monkeypatch):
@@ -889,7 +922,7 @@ def test_multi_model_video_url_source(client, short_video, monkeypatch):
 
 @pytest.mark.parametrize("path", [
     "/api/pose_estimation/predict/video",
-    "/api/segmentation/predict/video",
+    "/api/instance_segmentation/predict/video",
 ])
 def test_video_tracking_parameters_are_documented(client, path):
     for method in ("get", "post"):
@@ -917,7 +950,7 @@ def test_object_detection_video_rejects_unsupported_tracker(client):
         ("/api/classification/predict/video", "post", {"output", "conf", "font_size", "font", "probs", "show", "txt_color"}),
         ("/api/object_detection/predict/video", "post", {"output", "conf", "show_conf", "line_width", "font_size", "font", "labels", "boxes", "color_mode", "txt_color"}),
         ("/api/pose_estimation/predict/video", "post", {"output", "conf"}),
-        ("/api/segmentation/predict/video", "post", {"output", "conf"}),
+        ("/api/instance_segmentation/predict/video", "post", {"output", "conf"}),
     ],
 )
 def test_video_prediction_contract_keeps_optional_parameters(client, path, method, parameters):
