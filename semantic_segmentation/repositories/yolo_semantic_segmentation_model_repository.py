@@ -1,5 +1,5 @@
 import tempfile
-from typing import Literal
+from typing import Iterator, Literal
 
 import cv2
 import numpy as np
@@ -56,6 +56,17 @@ class YoloSemanticSegmentationModelRepository:
             raise RuntimeError("Could not encode semantic segmentation overlay.")
         return encoded.tobytes()
 
+    def predict_class_map(self, source, conf=0.5) -> tuple[SemanticSegmentation, bytes]:
+        result = self.model.predict(source=source, conf=conf, verbose=False)[0]
+        prediction = self._semantic_result(result)
+        return prediction, self._encode_class_map(prediction)
+
+    def predict_class_map_bytes(self, source_bytes, conf=0.5):
+        frame = cv2.imdecode(np.frombuffer(source_bytes, dtype=np.uint8), cv2.IMREAD_COLOR)
+        if frame is None:
+            raise ValueError("Invalid image frame")
+        return self.predict_class_map(frame, conf)
+
     def predict_video(self, source, conf=0.5, progress_callback=None) -> list[dict]:
         capture = cv2.VideoCapture(source)
         total_frames = int(capture.get(cv2.CAP_PROP_FRAME_COUNT)) or None
@@ -71,6 +82,32 @@ class YoloSemanticSegmentationModelRepository:
                 "semantic_segmentation": self._semantic_result(result).model_dump(),
             })
         return frames
+
+    def predict_video_class_maps(
+        self, source, conf=0.5
+    ) -> Iterator[dict]:
+        capture = cv2.VideoCapture(source)
+        total_frames = int(capture.get(cv2.CAP_PROP_FRAME_COUNT)) or None
+        capture.release()
+
+        for index, result in enumerate(
+            self.model.predict(source=source, conf=conf, stream=True, verbose=False)
+        ):
+            prediction = self._semantic_result(result)
+            class_map = np.asarray(prediction.class_map)
+            yield {
+                "frame_index": index,
+                "width": prediction.width,
+                "height": prediction.height,
+                "class_names": prediction.class_names,
+                "class_ids": np.unique(class_map).astype(int).tolist(),
+                "progress": (
+                    min(99, round((index + 1) * 100 / total_frames))
+                    if total_frames
+                    else 0
+                ),
+                "mask_png": self._encode_class_map(prediction),
+            }
 
     def predict_annotated_video(
         self, source, plot_options=None, conf=0.5, progress_callback=None
@@ -121,3 +158,18 @@ class YoloSemanticSegmentationModelRepository:
             class_map=class_map.astype(np.int64).tolist(),
             class_names={int(class_id): str(name) for class_id, name in result.names.items()},
         )
+
+    @staticmethod
+    def _encode_class_map(prediction: SemanticSegmentation) -> bytes:
+        class_map = np.asarray(prediction.class_map)
+        if class_map.size == 0 or class_map.min() < 0 or class_map.max() > 255:
+            raise ValueError("Semantic class IDs must fit in an 8-bit lossless PNG.")
+
+        success, encoded = cv2.imencode(
+            ".png",
+            class_map.astype(np.uint8),
+            [cv2.IMWRITE_PNG_COMPRESSION, 1],
+        )
+        if not success:
+            raise RuntimeError("Could not encode semantic class map.")
+        return encoded.tobytes()

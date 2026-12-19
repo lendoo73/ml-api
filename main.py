@@ -41,6 +41,11 @@ def add_middleware(application):
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=[
+            "X-Semantic-Width",
+            "X-Semantic-Height",
+            "X-Semantic-Class-Names",
+        ],
     )
 
 def start_app():
