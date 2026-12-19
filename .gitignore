@@ -15,3 +15,6 @@ coverage.json
 coverage.log
 coverage.xml
 report.xml
+# Contains local deployment credentials; keep out of version control
+/DESKTOP_CLOUDFLARE_DEPLOYMENT.md
+/deploy/cloudflare/config.json

@@ -21,3 +21,16 @@ log/
 **/weights/
 /weights/
 face_swap.mp4
+DESKTOP_CLOUDFLARE_DEPLOYMENT.md
+
+# Local training data, tests, and documentation are not runtime inputs.
+/data/
+/*.pt
+/tests/
+/docs/
+/deploy/
+/shell_scripts/
+/test.sh
+/README.md
+coverage.*
+report.xml

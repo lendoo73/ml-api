@@ -21,11 +21,12 @@ docker build -t lendoo73/ml-rest-api-video-worker:1.0.0 -f face_swap_video_worke
 docker push lendoo73/ml-rest-api-video-worker:1.0.0
 ```
 
-2. On the NVIDIA-enabled desktop, clone the repository and open a terminal in
-   its `deploy` folder to pull and start the published image:
+2. On the NVIDIA-enabled desktop, clone the repository, prepare the local
+   deployment files described in `deploy/DOCKERHUB_OVERVIEW.md`, and open a
+   terminal in `deploy/cloudflare` to pull and start the published images:
 
 ```shell
-cd path/to/ml-api/deploy
+cd path/to/ml-api/deploy/cloudflare
 docker compose pull
 docker compose up -d
 ```
@@ -39,20 +40,20 @@ The default `inswapper_128` asset is listed as **Non-Commercial** in
 do not use it commercially without obtaining the required rights.
 3. Confirm that PyTorch can see the GPU:
 ```shell
-docker compose exec api python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available())"
+docker compose exec ml-rest-api python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available())"
 ```
 The final value should be `True`. Open the application in your browser:
-👉 http://localhost:8002/
+👉 http://localhost:8010/
 
-Downloaded model weights are stored under `/app/weights` and persisted in the
-`model_weights` Docker volume across container recreations. `docker compose down -v`
-also deletes this volume and its downloaded models.
+Downloaded model weights are stored in the deployment folder's `model_weights`
+directory and bind-mounted at `/app/weights` in both containers. Keep this
+directory on the host when recreating or moving the deployment.
 
-The[web UI](https://github.com/lendoo73/ml-react) is served by FastAPI from the /build directory  
+The[web UI](https://github.com/lendoo73/ml-react) is served by FastAPI from the /build directory
 
 The API docs are available at:
-👉 http://localhost:8002/api/docs  
-👉 http://localhost:8002/api/redoc
+👉 http://localhost:8010/api/docs
+👉 http://localhost:8010/api/redoc
 
 ## Sending email
 
@@ -76,7 +77,7 @@ For example, request angles for both elbows on a video upload:
 
 ```shell
 curl -X POST --url-query 'angles=[["left_shoulder","left_elbow","left_wrist"],["right_shoulder","right_elbow","right_wrist"]]' \
-  "http://localhost:8002/api/pose_estimation/predict/video" \
+  "http://localhost:8010/api/pose_estimation/predict/video" \
   -F "source=@bicep-curl.mp4"
 ```
 

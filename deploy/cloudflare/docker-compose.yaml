@@ -1,0 +1,48 @@
+services:
+  ml-rest-api:
+    image: lendoo73/ml-rest-api:1.0.0
+    gpus: all
+    env_file:
+      - .env
+    environment:
+      MODEL_WEIGHTS_DIR: /app/weights
+      FACE_SWAP_VIDEO_WORKER_URL: http://face-swap-video-worker:8001
+    ports:
+      - "8010:8000"
+    volumes:
+      - ./logs:/app/logs
+      - ./model_weights:/app/weights
+      - ./config.json:/app/build/config.json
+    restart: unless-stopped
+    depends_on:
+      face-swap-video-worker:
+        condition: service_healthy
+
+  face-swap-video-worker:
+    image: lendoo73/ml-rest-api-video-worker:1.0.0
+    ports:
+      - "127.0.0.1:8001:8001"
+    environment:
+      MODEL_WEIGHTS_DIR: /app/weights
+      FACE_SWAP_VIDEO_MODEL: inswapper_128
+    volumes:
+      - ./model_weights:/app/weights
+      - ./facefusion/workflows/to_video.py:/opt/facefusion/facefusion/workflows/to_video.py
+    gpus: all
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - /opt/worker-venv/bin/python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health').read()"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel run ml-api-tunnel
+    volumes:
+      - ./.cloudflared:/etc/cloudflared:ro
+    restart: unless-stopped

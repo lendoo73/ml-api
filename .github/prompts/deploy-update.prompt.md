@@ -32,7 +32,7 @@ Use this prompt when the user explicitly asks to deploy the current update. Carr
 ## 4. Synchronize deployment Compose files
 
 - Check whether the image tag or runtime configuration changed. Update only Compose files that should track this deployment:
-  - Repository deployment: `deploy/docker-compose.yaml`.
+  - Repository Cloudflare deployment: `deploy/cloudflare/docker-compose.yaml`.
   - Laptop Cloudflare deployment: `C:\Docker\Images\dockerhub\lendoo73\ml-rest-api\docker-compose.yaml`.
   - Desktop deployment copy, when present: `C:\Docker\Images\dockerhub\lendoo73\ml-rest-api\desktop\docker-compose.yaml`.
 - Ensure each deployment Compose has the `face-swap-video-worker` service using the matching published worker image, GPU access, and the same named `/app/weights` volume as the API. Configure the API's `FACE_SWAP_VIDEO_WORKER_URL` to the internal worker service and make API startup wait for the worker health check.
