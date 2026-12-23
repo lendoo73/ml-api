@@ -10,6 +10,7 @@ from instance_segmentation.controllers import instance_segmentation_rest_control
 from semantic_segmentation.controllers import semantic_segmentation_rest_controller
 from tcia.controllers import tcia_brain_scan_rest_controller
 from mail.controllers import mail_rest_controller
+from depth_estimation.controllers import depth_estimation_rest_controller
 from face_swap.controllers import face_swap_rest_controller
 
 api_router = APIRouter()
@@ -24,3 +25,4 @@ api_router.include_router(pose_estimation_rest_controller.router)
 api_router.include_router(oriented_bounding_box_rest_controller.router)
 api_router.include_router(mail_rest_controller.router)
 api_router.include_router(face_swap_rest_controller.router)
+api_router.include_router(depth_estimation_rest_controller.router)

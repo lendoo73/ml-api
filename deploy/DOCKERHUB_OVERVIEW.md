@@ -29,6 +29,8 @@ docker compose up -d
 The API is available at `http://localhost:8010`; interactive API documentation is at `http://localhost:8010/api/docs`.
 
 The Compose configuration keeps downloaded/runtime model files in the local `model_weights` directory. Back up that directory before moving the deployment to another computer; Docker volumes and bind-mounted files are local to each host.
+The depth-estimation checkpoint is stored at
+`model_weights/depth-estimation/yolo26x-depth.pt` on each host.
 
 ## Frontend runtime configuration
 

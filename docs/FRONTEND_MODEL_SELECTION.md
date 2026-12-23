@@ -43,6 +43,15 @@ for video upload (`POST`) and URL (`GET`), and
 JSON requests return a `job_id`, polled at
 `/api/semantic_segmentation/predict/video/progress/{job_id}`.
 
+Depth estimation uses the fixed `yolo26x-depth` model and does not accept a
+`model` selector. For video URLs (`GET`) and uploads (`POST`) at
+`/api/depth_estimation/predict/video`, request `output=depth_map` to receive
+`text/event-stream` events incrementally. Each `frame` event provides
+`frame_index`, `width`, `height`, `progress`, and `depth_deflate`: base64
+containing zlib-compressed, row-major little-endian float32 depths in meters.
+A `completed` event provides `frame_count`; a `failed` event provides `error`.
+The existing `output=json` job and `output=video` MP4 remain available.
+
 Omitting `model` selects the domain's default model. Prefer sending it
 explicitly so the selected model is clear in the request and frontend state.
 

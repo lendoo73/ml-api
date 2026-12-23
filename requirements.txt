@@ -60,6 +60,7 @@ setuptools==80.10.1
 six==1.17.0
 starlette==0.50.0
 sympy==1.14.0
+tensorboard==2.22.0
 torch==2.12.1+cu132
 torchvision==0.27.1+cu132
 transformers==5.17.0
