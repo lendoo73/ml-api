@@ -1,5 +1,6 @@
 import base64
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import cv2
@@ -12,8 +13,10 @@ from semantic_segmentation.controllers.semantic_segmentation_rest_controller imp
 from semantic_segmentation.models.dtos.semantic_segmentation_dto import SemanticSegmentationDto
 from semantic_segmentation.models.entities.semantic_segmentation import SemanticSegmentation
 from semantic_segmentation.repositories.yolo_semantic_segmentation_model_repository import (
+    MODEL_WEIGHT_NAMES,
     YoloSemanticSegmentationModelRepository,
 )
+from utils import model_weights
 
 
 class StubSemanticSegmentationService:
@@ -75,6 +78,35 @@ class StubSemanticSegmentationService:
 def client():
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.mark.parametrize("model", MODEL_WEIGHT_NAMES)
+def test_semantic_model_downloads_to_configured_weights_directory(model, tmp_path, monkeypatch):
+    from ultralytics.utils import downloads
+    from semantic_segmentation.repositories import yolo_semantic_segmentation_model_repository
+
+    weights_root = tmp_path / "mounted-weights"
+    working_directory = tmp_path / "working-directory"
+    working_directory.mkdir()
+    monkeypatch.chdir(working_directory)
+    monkeypatch.setattr(model_weights, "MODEL_WEIGHTS_ROOT", weights_root)
+    monkeypatch.setattr(
+        downloads, "get_github_assets", lambda *args: ("test", list(MODEL_WEIGHT_NAMES.values()))
+    )
+
+    def fake_download(*, url, file, **kwargs):
+        Path(file).write_bytes(b"checkpoint")
+
+    monkeypatch.setattr(downloads, "safe_download", fake_download)
+    monkeypatch.setattr(
+        yolo_semantic_segmentation_model_repository, "YOLO", downloads.attempt_download_asset
+    )
+
+    repository = YoloSemanticSegmentationModelRepository(model)
+    expected = weights_root / "semantic-segmentation" / MODEL_WEIGHT_NAMES[model]
+    assert Path(repository.model) == expected
+    assert expected.read_bytes() == b"checkpoint"
+    assert not (working_directory / expected.name).exists()
 
 
 def test_semantic_segmentation_model_selectors_and_routes_are_registered(client):

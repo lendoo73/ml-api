@@ -9,7 +9,7 @@ from typing import Literal
 from ultralytics import YOLO
 
 from instance_segmentation.models.entities.instance_segmentation import InstanceSegmentation
-from utils.model_weights import model_weights_dir
+from utils.model_weights import model_weight_path, model_weights_dir
 
 
 InstanceSegmentationModel = Literal["yolo26x-seg", "brain-tumor", "pothole"]
@@ -35,7 +35,9 @@ class YoloInstanceSegmentationModelRepository:
         model: InstanceSegmentationModel = "yolo26x-seg",
         model_path: str | None = None,
     ):
-        self._model_path = model_path or INSTANCE_SEGMENTATION_MODEL_WEIGHT_PATHS[model]
+        self._model_path = model_weight_path(
+            model_path or INSTANCE_SEGMENTATION_MODEL_WEIGHT_PATHS[model], "instance_segmentation"
+        )
         self._thread_models = threading.local()
 
     @property

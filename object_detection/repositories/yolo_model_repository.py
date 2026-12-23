@@ -9,7 +9,7 @@ from ultralytics import YOLO
 from ultralytics.utils.plotting import Annotator, colors
 
 from object_detection.models.entities.detection import Detection
-from utils.model_weights import model_weights_dir
+from utils.model_weights import model_weight_path, model_weights_dir
 
 
 DetectionModel = Literal["yolo26x", "face-mask-detect", "road-sign-detect", "knife"]
@@ -23,7 +23,7 @@ MODEL_WEIGHT_PATHS = {
 
 class YoloModelRepository:
     def __init__(self, model_path: str | None = None, *, model: DetectionModel = "yolo26x"):
-        self._model_path = model_path or str(MODEL_WEIGHT_PATHS[model])
+        self._model_path = model_weight_path(model_path or MODEL_WEIGHT_PATHS[model], "object-detection")
         self._thread_models = threading.local()
 
     @property

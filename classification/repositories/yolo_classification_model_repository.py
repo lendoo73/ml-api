@@ -10,7 +10,7 @@ import numpy as np
 from ultralytics import YOLO
 
 from classification.models.entities.classification import Classification
-from utils.model_weights import model_weights_dir
+from utils.model_weights import model_weight_path, model_weights_dir
 
 
 ClassificationModel = Literal["yolo26x-cls", "chest-xray", "weather"]
@@ -26,7 +26,7 @@ class YoloClassificationModelRepository:
         model: ClassificationModel = "yolo26x-cls",
         model_path: str | Path | None = None,
     ):
-        self._model_path = str(model_path or MODEL_WEIGHT_PATHS[model])
+        self._model_path = model_weight_path(model_path or MODEL_WEIGHT_PATHS[model], "classification")
         self._thread_models = threading.local()
 
     @property

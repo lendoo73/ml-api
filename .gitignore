@@ -2,6 +2,7 @@
 !.github/
 !.dockerignore
 !.gitignore
+!.gitattributes
 
 !.idea/.gitignore
 !.idea/runConfigurations/

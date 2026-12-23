@@ -9,7 +9,7 @@ import numpy as np
 from ultralytics import YOLO
 
 from depth_estimation.models.entities.depth_estimation import DepthEstimation
-from utils.model_weights import model_weights_dir
+from utils.model_weights import model_weight_path, model_weights_dir
 
 
 MODEL_WEIGHT_NAME = "yolo26x-depth.pt"
@@ -18,8 +18,9 @@ MODEL_IMAGE_SIZE = 768
 
 class YoloDepthEstimationModelRepository:
     def __init__(self, model_path: str | Path | None = None):
-        self._model_path = str(
-            model_path or model_weights_dir("depth-estimation") / MODEL_WEIGHT_NAME
+        self._model_path = model_weight_path(
+            model_path or model_weights_dir("depth-estimation") / MODEL_WEIGHT_NAME,
+            "depth-estimation",
         )
         self._thread_models = threading.local()
 

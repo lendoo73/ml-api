@@ -9,7 +9,7 @@ from oriented_bounding_box.models.entities.oriented_detection import (
 from oriented_bounding_box.models.entities.oriented_tracking_detection import (
     OrientedTrackingDetection,
 )
-from utils.model_weights import model_weights_dir
+from utils.model_weights import model_weight_path, model_weights_dir
 
 OrientedDetectionModel = Literal["yolo26x-obb", "car-parking-lot"]
 MODEL_WEIGHT_PATHS = {
@@ -28,7 +28,9 @@ class YoloOrientedBoundingBoxModelRepository(YoloModelRepository):
     def __init__(
         self, model: OrientedDetectionModel = "yolo26x-obb", model_path: str | None = None
     ):
-        super().__init__(model_path or MODEL_WEIGHT_PATHS[model])
+        super().__init__(
+            model_weight_path(model_path or MODEL_WEIGHT_PATHS[model], "oriented-bounding-box")
+        )
         self._tracking_trajectories = defaultdict(list)
 
     @staticmethod

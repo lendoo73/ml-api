@@ -48,6 +48,21 @@ The final value should be `True`. Open the application in your browser:
 Downloaded model weights are stored in the deployment folder's `model_weights`
 directory and bind-mounted at `/app/weights` in both containers. Keep this
 directory on the host when recreating or moving the deployment.
+Local runs use the project's `weights` directory, or the directory specified by
+`MODEL_WEIGHTS_DIR`. Official semantic segmentation checkpoints are stored under
+`semantic-segmentation`, alongside the other task-specific weight directories.
+Filename-only model overrides also use their task's weights directory; explicit
+paths continue to be honored.
+If an older installation has checkpoints in the project root, move them into
+their matching task directory under the weights root before deploying; the
+deployment host needs its own copy in `model_weights`.
+Downloadable official checkpoints are ignored by Git; custom checkpoints with
+distinct filenames are not. Ignoring a file does not untrack an existing Git
+entry. The committed custom checkpoints use Git LFS; install Git LFS and run
+`git lfs pull` after cloning. Copy the required checkpoints into each deployment
+host's `model_weights` directory because the Docker images do not contain the
+weights directory. A separate local FaceFusion checkout has its own Git rules
+for its `.assets` directory.
 
 The[web UI](https://github.com/lendoo73/ml-react) is served by FastAPI from the /build directory
 
@@ -127,7 +142,7 @@ from `stable-diffusion.cpp`; set `FACE_SWAP_SD_CPP_SERVER_PATH` to its path, or
 put it on `PATH`. The Docker image includes its own CUDA-enabled `sd-server`. It
 starts the server on first use, downloads missing model assets
 from Hugging Face, and stores them under
-`face_swap/weights/qwen-image-2.1-gguf-q3-k-xl-local/` (ignored by Git). Set
+`weights/face-swap/qwen-image-2.1-gguf-q3-k-xl-local/` (ignored by Git). Set
 `FACE_SWAP_SD_CPP_URL` to use an already-running compatible server instead; that
 server must have the matching model and both LoRAs available. Optional settings
 are `FACE_SWAP_SD_CPP_PORT` (default `1235`),

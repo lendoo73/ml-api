@@ -7,13 +7,15 @@ import numpy as np
 from ultralytics import YOLO
 
 from pose_estimation.models.entities.pose import Pose
-from utils.model_weights import model_weights_dir
+from utils.model_weights import model_weight_path, model_weights_dir
 
 
 class YoloPoseModelRepository:
     def __init__(self, model_path: str | None = None):
         default_model_path = model_weights_dir("pose-estimation") / "yolo26x-pose.pt"
-        self._model_path = model_path or os.getenv("YOLO_POSE_MODEL", str(default_model_path))
+        self._model_path = model_weight_path(
+            model_path or os.getenv("YOLO_POSE_MODEL", str(default_model_path)), "pose-estimation"
+        )
         self._thread_models = threading.local()
 
     @property

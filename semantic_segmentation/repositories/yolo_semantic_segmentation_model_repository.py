@@ -6,6 +6,7 @@ import numpy as np
 from ultralytics import YOLO
 
 from semantic_segmentation.models.entities.semantic_segmentation import SemanticSegmentation
+from utils.model_weights import model_weights_dir
 
 
 SemanticSegmentationModel = Literal[
@@ -36,7 +37,7 @@ MODEL_WEIGHT_NAMES = {
 
 class YoloSemanticSegmentationModelRepository:
     def __init__(self, model: SemanticSegmentationModel = "yolo26x-sem"):
-        self._model_path = MODEL_WEIGHT_NAMES[model]
+        self._model_path = str(model_weights_dir("semantic-segmentation") / MODEL_WEIGHT_NAMES[model])
         self._model = None
 
     @property

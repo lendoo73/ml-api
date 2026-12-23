@@ -29,6 +29,7 @@ def test_gitignore_excludes_downloadable_weights_but_not_custom_weights():
         }
     )
     custom = {
+        ".gitattributes",
         "custom.pt",
         os.path.join("weights", "object-detection", "yolo26x_face_mask_detect.pt"),
         os.path.join("weights", "object-detection", "yolo26x_knife-detect.pt"),
@@ -54,3 +55,27 @@ def test_gitignore_excludes_downloadable_weights_but_not_custom_weights():
     ignored = set(result.stdout.decode().rstrip("\0").split("\0"))
     assert official <= ignored
     assert custom.isdisjoint(ignored)
+
+
+def test_git_lfs_tracks_custom_checkpoints_not_official_models():
+    custom = [
+        os.path.join("weights", "classification", "yolo26x_chest_xray-cls.pt"),
+        os.path.join("weights", "object-detection", "yolo26x_face_mask_detect.pt"),
+        os.path.join("weights", "oriented-bounding-box", "yolo11l_car_parking_lot.pt"),
+    ]
+    official = [
+        os.path.join("weights", "object-detection", "yolo26x.pt"),
+        os.path.join("weights", "semantic-segmentation", "yolo26x-sem.pt"),
+    ]
+    paths = custom + official
+    result = subprocess.run(
+        ["git", "check-attr", "-z", "--stdin", "filter"],
+        cwd=Path(__file__).resolve().parents[1],
+        input=("\0".join(paths) + "\0").encode(),
+        capture_output=True,
+        check=True,
+    )
+    fields = result.stdout.decode().rstrip("\0").split("\0")
+    filters = {fields[i]: fields[i + 2] for i in range(0, len(fields), 3)}
+    assert all(filters[path] == "lfs" for path in custom)
+    assert all(filters[path] == "unspecified" for path in official)
