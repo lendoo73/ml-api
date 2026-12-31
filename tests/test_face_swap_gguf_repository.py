@@ -1,4 +1,5 @@
 import base64
+import sys
 from io import BytesIO
 
 import pytest
@@ -64,9 +65,30 @@ def test_gguf_repository_submits_both_references_and_returns_image():
     assert result.getpixel((0, 0)) == (0, 128, 0)
     assert len(payload["ref_images"]) == 2
     assert payload["width"] * payload["height"] <= 512 * 512
-    assert payload["ref_image_args"] == "preset=qwen,vae_input_max_pixels=262144"
+    assert "ref_image_args" not in payload
     assert payload["sample_params"]["sample_steps"] == 6
     assert [entry["path"] for entry in payload["lora"]] == [BFS_FILE, TURBO_FILE]
+
+
+def test_gguf_repository_accepts_configured_server_as_ready(monkeypatch, tmp_path):
+    module = sys.modules[QwenImage21GgufQ3KxlLocalFaceSwapRepository.__module__]
+
+    class Process:
+        def poll(self):
+            return None
+
+    class Session:
+        def get(self, url, timeout):
+            return FakeResponse({"state": "configured", "error": None})
+
+    monkeypatch.setattr(module, "_SERVER_PROCESS", Process())
+    monkeypatch.setenv("FACE_SWAP_SD_CPP_STARTUP_TIMEOUT", "1")
+    repository = QwenImage21GgufQ3KxlLocalFaceSwapRepository(
+        server_url="http://127.0.0.1:1235"
+    )
+    repository._session = Session()
+
+    repository._wait_for_server(tmp_path / "sd-server.log")
 
 
 def test_gguf_repository_surfaces_generation_failure():

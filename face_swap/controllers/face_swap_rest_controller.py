@@ -28,7 +28,7 @@ from face_swap.models.face_swap_video_model import (
 )
 from face_swap.services.face_swap_service import FaceSwapService
 from face_swap.services.face_swap_video_service import FaceSwapVideoService
-from services.video_job_manager import video_job_manager
+from services.video_job_manager import VideoJobManager, video_job_manager
 from utils.execution_time import execution_time
 from utils.video import save_uploadfile_to_temp
 
@@ -77,24 +77,57 @@ def get_video_service() -> FaceSwapVideoService:
 
 
 router = APIRouter(prefix="/face_swap", tags=["face swap"])
+image_job_manager = VideoJobManager()
 
 
-@router.post("/predict/image")
-@execution_time("Face swap image execution time:")
+@router.post("/predict/image", status_code=202)
 async def predict_image(
     source: UploadFile = File(..., description="Portrait whose head will be transferred."),
     target: UploadFile = File(..., description="Target image whose head will be replaced."),
     service: FaceSwapService = Depends(get_service),
 ):
-    try:
-        image_bytes = await run_in_threadpool(
+    reference_bytes = await source.read()
+    target_bytes = await target.read()
+
+    async def process_image(_progress_callback):
+        return await run_in_threadpool(
             service.swap_image,
-            await source.read(),
-            await target.read(),
+            reference_bytes,
+            target_bytes,
         )
-    except ValueError as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
-    return Response(content=image_bytes, media_type="image/jpeg")
+
+    return {"job_id": image_job_manager.submit(process_image)}
+
+
+@router.get("/predict/image/progress/{job_id}")
+async def image_progress(job_id: str):
+    job = image_job_manager.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Image prediction job was not found.")
+    payload: dict[str, object] = {
+        "job_id": job.job_id,
+        "status": job.status,
+        "progress": job.progress,
+    }
+    if job.status == "completed":
+        payload["result"] = {
+            "download_url": f"/api/face_swap/predict/image/result/{job_id}"
+        }
+    elif job.status == "failed":
+        payload["error"] = job.error
+    return payload
+
+
+@router.get("/predict/image/result/{job_id}")
+async def image_result(job_id: str):
+    job = image_job_manager.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Image prediction job was not found.")
+    if job.status == "failed":
+        raise HTTPException(status_code=409, detail=job.error)
+    if job.status != "completed" or not isinstance(job.result, bytes):
+        raise HTTPException(status_code=409, detail="Image prediction job is not complete.")
+    return Response(content=job.result, media_type="image/jpeg")
 
 
 @router.post(

@@ -1,4 +1,6 @@
 import json
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -81,63 +83,114 @@ def test_face_swap_video_service_invokes_facefusion_locally(tmp_path):
 def test_face_swap_routes_are_registered():
     paths = {route.path for route in api_router.routes}
     assert "/face_swap/predict/image" in paths
+    assert "/face_swap/predict/image/progress/{job_id}" in paths
+    assert "/face_swap/predict/image/result/{job_id}" in paths
     assert "/face_swap/predict/video" in paths
     assert "/face_swap/predict/video/progress/{job_id}" in paths
     assert "/face_swap/predict/video/result/{job_id}" in paths
     assert "/face_swap/predict/webcam" in paths
 
 
-def test_face_swap_image_endpoint_returns_jpeg(monkeypatch, capsys):
+def _wait_for_image_job(client, job_id):
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        response = client.get(f"/api/face_swap/predict/image/progress/{job_id}")
+        assert response.status_code == 200
+        job = response.json()
+        if job["status"] in {"completed", "failed"}:
+            return job
+        time.sleep(0.01)
+    pytest.fail("Image prediction job did not finish")
+
+
+def test_face_swap_image_endpoint_returns_job_and_jpeg():
+    started = threading.Event()
+    release = threading.Event()
+
+    class BlockingFaceSwapService(FakeFaceSwapService):
+        def swap_image(self, reference_bytes, target_bytes):
+            started.set()
+            if not release.wait(5):
+                raise TimeoutError("Test did not release image job")
+            return super().swap_image(reference_bytes, target_bytes)
+
+    app.dependency_overrides[get_service] = BlockingFaceSwapService
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/face_swap/predict/image?model=qwen-image-2.1-gguf-q3-k-xl-local",
+                files={
+                    "source": ("portrait.jpg", b"portrait", "image/jpeg"),
+                    "target": ("target.jpg", b"target", "image/jpeg"),
+                },
+            )
+            assert response.status_code == 202
+            job_id = response.json()["job_id"]
+            assert started.wait(5)
+            assert client.get(
+                f"/api/face_swap/predict/image/result/{job_id}"
+            ).status_code == 409
+            release.set()
+            job = _wait_for_image_job(client, job_id)
+            result = client.get(job["result"]["download_url"])
+    finally:
+        release.set()
+        app.dependency_overrides.pop(get_service, None)
+
+    assert job["status"] == "completed"
+    assert job["progress"] == 100
+    assert result.status_code == 200
+    assert result.headers["content-type"] == "image/jpeg"
+    assert result.content == b"swapped-image"
+
+
+def test_face_swap_image_job_reports_invalid_portrait():
     app.dependency_overrides[get_service] = FakeFaceSwapService
     try:
-        response = TestClient(app).post(
-            "/api/face_swap/predict/image?model=qwen-image-2.1-gguf-q3-k-xl-local",
-            files={
-                "source": ("portrait.jpg", b"portrait", "image/jpeg"),
-                "target": ("target.jpg", b"target", "image/jpeg"),
-            },
-        )
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/face_swap/predict/image",
+                files={
+                    "source": ("portrait.jpg", b"invalid", "image/jpeg"),
+                    "target": ("target.jpg", b"target", "image/jpeg"),
+                },
+            )
+            job_id = response.json()["job_id"]
+            job = _wait_for_image_job(client, job_id)
+            result = client.get(f"/api/face_swap/predict/image/result/{job_id}")
     finally:
         app.dependency_overrides.pop(get_service, None)
 
-    assert response.status_code == 200
-    assert response.headers["content-type"] == "image/jpeg"
-    assert response.content == b"swapped-image"
-    assert "Face swap image execution time:" in capsys.readouterr().out
-
-
-def test_face_swap_image_rejects_invalid_portrait(monkeypatch):
-    app.dependency_overrides[get_service] = FakeFaceSwapService
-    try:
-        response = TestClient(app).post(
-            "/api/face_swap/predict/image",
-            files={
-                "source": ("portrait.jpg", b"invalid", "image/jpeg"),
-                "target": ("target.jpg", b"target", "image/jpeg"),
-            },
-        )
-    finally:
-        app.dependency_overrides.pop(get_service, None)
-
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Invalid portrait image."
+    assert response.status_code == 202
+    assert job["status"] == "failed"
+    assert job["error"] == "Invalid portrait image."
+    assert result.status_code == 409
 
 
 def test_face_swap_image_endpoint_accepts_facefusion_model():
     app.dependency_overrides[get_service] = FakeFaceSwapService
     try:
-        response = TestClient(app).post(
-            "/api/face_swap/predict/image?model=facefusion-3.9.2-local",
-            files={
-                "source": ("portrait.jpg", b"portrait", "image/jpeg"),
-                "target": ("target.jpg", b"target", "image/jpeg"),
-            },
-        )
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/face_swap/predict/image?model=facefusion-3.9.2-local",
+                files={
+                    "source": ("portrait.jpg", b"portrait", "image/jpeg"),
+                    "target": ("target.jpg", b"target", "image/jpeg"),
+                },
+            )
+            job = _wait_for_image_job(client, response.json()["job_id"])
+            result = client.get(job["result"]["download_url"])
     finally:
         app.dependency_overrides.pop(get_service, None)
 
-    assert response.status_code == 200
-    assert response.content == b"swapped-image"
+    assert response.status_code == 202
+    assert result.content == b"swapped-image"
+
+
+def test_face_swap_image_job_endpoints_reject_unknown_job():
+    with TestClient(app) as client:
+        assert client.get("/api/face_swap/predict/image/progress/missing").status_code == 404
+        assert client.get("/api/face_swap/predict/image/result/missing").status_code == 404
 
 
 def test_face_swap_model_parameter_is_limited_to_available_models():

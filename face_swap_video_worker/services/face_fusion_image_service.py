@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 from face_swap_video_worker.services.face_fusion_process_runner import (
     FaceFusionProcessRunner,
@@ -12,7 +13,7 @@ class FaceFusionImageService:
         self._process_runner = process_runner or FaceFusionProcessRunner()
 
     def swap_image(self, source_path: str, target_path: str) -> str:
-        output_path = create_temporary_path(".jpg")
+        output_path = create_temporary_path(Path(target_path).suffix)
         try:
             remove_file(output_path)
             self._process_runner.run(

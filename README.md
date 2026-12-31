@@ -101,7 +101,7 @@ Video JSON predictions run as background jobs. The response contains a `job_id`;
 ## Face swapping
 
 The image endpoint accepts `source` (portrait) and `target` (target image)
-multipart fields and returns a JPEG. Its `model` query parameter accepts:
+multipart fields and runs as a background job. Its `model` query parameter accepts:
 
 - `qwen-image-2.1-bf16-local` (default) runs the existing Diffusers backend.
 - `qwen-image-2.1-gguf-q3-k-xl-local` runs the Q3_K_XL GGUF through
@@ -133,6 +133,13 @@ do not use it commercially without obtaining the required rights.
 Use `POST /api/face_swap/predict/image?model=facefusion-3.9.2-local` or
 `POST /api/face_swap/predict/image?model=qwen-image-2.1-bf16-local`, or
 `POST /api/face_swap/predict/video?model=facefusion-3.9.2-local`.
+The image endpoint accepts multipart `source` and `target` images and returns
+HTTP 202 with a `job_id`, rather than the JPEG directly. Poll
+`GET /api/face_swap/predict/image/progress/{job_id}` until `status` is
+`completed` or `failed`. A completed response contains
+`result.download_url`; fetch that URL to retrieve the JPEG. A failed response
+contains `error`. Jobs and image results are held in memory and are lost when
+the API process restarts.
 Connect to `ws://<host>/api/face_swap/predict/webcam?model=qwen-image-2.1-gguf-q3-k-xl-local`
 for webcam frames.
 

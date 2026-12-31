@@ -29,10 +29,14 @@ class FaceSwapImageWorkerRepository:
             )
             response.raise_for_status()
         except requests.RequestException as error:
-            detail = _response_detail(response) if response else None
+            if response is None:
+                response = error.response
+            detail = _response_detail(response) if response is not None else None
+            status = response.status_code if response is not None else "unavailable"
             if detail:
-                raise RuntimeError(f"FaceFusion image worker failed: {detail}") from error
-            status = response.status_code if response else "unavailable"
+                raise RuntimeError(
+                    f"FaceFusion image worker failed with HTTP {status}: {detail}"
+                ) from error
             raise RuntimeError(
                 "FaceFusion image worker request failed with "
                 f"HTTP {status}."

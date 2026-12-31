@@ -75,7 +75,8 @@ def test_facefusion_video_service_uses_reference_tracking_and_reports_progress(
         Path(output_path).unlink(missing_ok=True)
 
 
-def test_facefusion_image_service_runs_image_to_image_workflow(tmp_path):
+@pytest.mark.parametrize("extension", [".png", ".jpg", ".jpeg", ".webp"])
+def test_facefusion_image_service_runs_image_to_image_workflow(tmp_path, extension):
     captured = {}
 
     class FakeProcessRunner:
@@ -92,16 +93,17 @@ def test_facefusion_image_service_runs_image_to_image_workflow(tmp_path):
                 target_path=target_path,
                 workflow_mode=workflow_mode,
             )
+            assert Path(output_path).suffix == Path(target_path).suffix
             Path(output_path).write_bytes(b"rendered-image")
 
     output_path = FaceFusionImageService(FakeProcessRunner()).swap_image(
         "source.png",
-        "target.png",
+        f"target{extension}",
     )
     try:
         assert captured == {
             "source_path": "source.png",
-            "target_path": "target.png",
+            "target_path": f"target{extension}",
             "workflow_mode": "image-to-image",
         }
         assert Path(output_path).read_bytes() == b"rendered-image"
@@ -257,12 +259,18 @@ def test_worker_job_endpoints_return_progress_and_video(monkeypatch):
     assert result.content == b"worker-video"
 
 
-def test_worker_image_endpoint_returns_jpeg(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    ("extension", "media_type"),
+    [(".jpg", "image/jpeg"), (".png", "image/png"), (".webp", "image/webp")],
+)
+def test_worker_image_endpoint_returns_matching_media_type(
+    monkeypatch, tmp_path, extension, media_type
+):
     class FakeImageService:
         def swap_image(self, source_path, target_path):
             assert Path(source_path).read_bytes() == b"portrait"
             assert Path(target_path).read_bytes() == b"target-image"
-            output_path = tmp_path / "worker-image.jpg"
+            output_path = tmp_path / f"worker-image{extension}"
             output_path.write_bytes(b"worker-image")
             return str(output_path)
 
@@ -277,5 +285,5 @@ def test_worker_image_endpoint_returns_jpeg(monkeypatch, tmp_path):
         )
 
     assert response.status_code == 200
-    assert response.headers["content-type"] == "image/jpeg"
+    assert response.headers["content-type"] == media_type
     assert response.content == b"worker-image"

@@ -51,8 +51,7 @@ async def swap_image(
     _remove_file(source_path, target_path)
     return FileResponse(
         output_path,
-        media_type="image/jpeg",
-        filename="face_swap.jpg",
+        filename=f"face_swap{Path(output_path).suffix}",
         background=BackgroundTask(_remove_file, output_path),
     )
 

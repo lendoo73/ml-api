@@ -57,9 +57,6 @@ class QwenImage21GgufQ3KxlLocalFaceSwapRepository:
                 ),
                 "width": target_width,
                 "height": target_height,
-                "ref_image_args": (
-                    "preset=qwen,vae_input_max_pixels=262144"
-                ),
                 "ref_images": [
                     _encode_png(target),
                     _encode_png(reference),
@@ -188,7 +185,8 @@ class QwenImage21GgufQ3KxlLocalFaceSwapRepository:
                 )
                 if response.ok:
                     status = response.json()
-                    if status.get("state") == "ready":
+                    # Newer builds report "configured" and load weights on demand.
+                    if status.get("state") in {"ready", "configured"}:
                         return
                     if status.get("state") == "error":
                         raise RuntimeError(

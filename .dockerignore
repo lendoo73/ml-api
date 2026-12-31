@@ -21,6 +21,7 @@ log/
 **/weights/
 /weights/
 face_swap.mp4
+face-swap.jpg
 DESKTOP_CLOUDFLARE_DEPLOYMENT.md
 
 # Local training data, tests, and documentation are not runtime inputs.
