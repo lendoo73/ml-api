@@ -225,7 +225,8 @@ def test_face_swap_model_parameter_is_limited_to_available_models():
         if parameter["name"] == "model"
     )
     assert app.openapi()["components"]["schemas"]["FaceSwapVideoModel"]["enum"] == [
-        "facefusion-3.9.2-local"
+        "facefusion-3.9.2-local",
+        "minimax-h3-gguf-q4-k-m-local",
     ]
     assert video_model_parameter["schema"]["default"] == "facefusion-3.9.2-local"
 

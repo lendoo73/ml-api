@@ -9,3 +9,4 @@ weights/instance_segmentation/yolo26x-pothole-instance-segmentation.pt filter=lf
 weights/instance_segmentation/yolo26x_pothole_instance_segmentation.pt filter=lfs diff=lfs merge=lfs -text
 weights/object-detection/yolo26s-knife.pt filter=lfs diff=lfs merge=lfs -text
 weights/object-detection/yolo26x_road_sign-detect.pt filter=lfs diff=lfs merge=lfs -text
+shell_scripts/run_local_docker.sh text eol=lf

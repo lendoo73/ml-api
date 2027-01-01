@@ -142,9 +142,66 @@ a JPEG binary message.
 
 The video endpoint accepts `source` and `target_video` multipart fields and
 uses FaceFusion 3.9.2 with reference-face tracking. Its `model` query parameter
-currently has one option, `facefusion-3.9.2-local` (the default), indicating
-that prediction runs locally in the video-worker container. Video processing
+accepts `facefusion-3.9.2-local` (the default), which runs in the video-worker
+container, and `minimax-h3-gguf-q4-k-m-local`, which uses the API's `sd-server`
+without ComfyUI. Video processing
 runs as a background job and returns a job ID for progress and result retrieval.
+H3 processes sequential chunks of at most 15 seconds at 24 fps, approximately
+672x384 pixels (aspect ratio preserved), then concatenates them and remuxes the
+target's original audio. Audio is encoded as AAC; no generated H3 audio is used.
+H3 requires `5 + 17k` frames, so full chunks use 345 frames (14.375 seconds)
+to keep even internally padded generation within the 15-second limit.
+The last chunk is trimmed to the target duration. Independently generated chunks
+may have visible seams; this is single-pass head swapping, not the custom ComfyUI
+LongTake continuation/upscaling workflow. A 15-second limit reduces memory use
+but does not guarantee that every clip fits a 16 GB GPU.
+
+Place these files in `weights/face-swap/minimax-h3-gguf-q4-k-m-local/`:
+
+- `diffusion_models/minimax_h3_ref2va_pruned-Q4_K_M.gguf` from `leejet/MiniMax-H3-GGUF`
+- `text_encoders/Qwen3VL-4B-Instruct-Q4_K_M.gguf` from `Qwen/Qwen3-VL-4B-Instruct-GGUF`
+- `text_encoders/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf` from the same repository
+- `clip_projections/mmh3-4b-ClipProj-v3.1.safetensors`
+- `vae/minimax_h3_video_vae_fp16.safetensors`
+- `vae/minimax_h3_audio_vae_fp32.safetensors`
+- `loras/minimax_h3_head_swap_v1.0_r32.safetensors`
+- `loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors`
+
+Missing files produce an explicit job error; this model does not auto-download.
+Use a Linux filesystem/Docker volume on Windows hosts. Set
+`FACE_SWAP_H3_SD_CPP_URL` for an external server, or let the API manage it.
+`shell_scripts/run_local_docker.sh` automatically mirrors installed H3 weights
+into `ml-api-local-h3` (override with `H3_VOLUME`) and runs the working tree
+in the published runtime image without building or deploying it.
+`FACE_SWAP_H3_CHUNK_TIMEOUT` controls each chunk's timeout (default 7200 seconds);
+timed-out generation jobs are cancelled. H3 and Qwen share one managed server.
+For the local 16 GB GPU, set `FACE_SWAP_H3_LOW_MEMORY=1` before starting the API.
+This opt-in profile uses 73-frame (3.04-second) chunks, a 256x160 pixel budget
+with the target's aspect ratio, forced segmented computation, a 0.25 GiB
+attention-grouping target, and 12 GiB managed VRAM/RAM budgets.
+These budgets are not caps on total GPU or process memory.
+The local Docker script enables this profile by default; set the variable to `0`
+to test the original larger profile. External H3 servers must be configured with
+the matching execution flags themselves.
+The frontend video selector exposes H3 as an experimental option alongside
+FaceFusion, which remains the default.
+This integration is experimental. A real 16-second inference using the
+low-memory profile completed six chunks, concatenation and original-audio remux
+in 2,475 seconds (41 minutes 15 seconds). The saved MP4 decoded successfully and
+contained 384 frames at 24 fps, 256x160 video, and 16 seconds of AAC audio.
+Peak total GPU use was 15,001 MiB (including other GPU consumers); peak container
+memory was 14.76 GiB including reclaimable file cache, with peak anonymous RAM
+of 5.71 GiB and no OOM or memory-limit events. This is one synthetic test made
+from a repeated portrait plus a soundtrack, not validation of arbitrary moving
+footage, identity fidelity, or production throughput.
+
+The larger 16-second 672x384 test was stopped after 31 minutes without completing
+its first chunk. Forcing segmentation alone also did not complete its first
+full-size chunk within a 20-minute test window. Use the low-memory profile for
+local testing; do not assume 14.375-second full-resolution chunks fit or finish
+in a practical time on a 16 GB GPU. Processing remains very slow, so keep H3
+as asynchronous background jobs rather than a synchronous HTTP request.
+
 The default `inswapper_128` asset is listed as **Non-Commercial** in
 [FaceFusion's asset licenses](https://docs.facefusion.io/introduction/licenses);
 do not use it commercially without obtaining the required rights.

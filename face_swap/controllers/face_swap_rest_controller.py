@@ -73,9 +73,18 @@ def get_webcam_service(
     return _cached_service(model)
 
 
-@lru_cache(maxsize=1)
-def get_video_service() -> FaceSwapVideoService:
-    return FaceSwapVideoService()
+@lru_cache(maxsize=None)
+def _cached_video_service(model: FaceSwapVideoModel) -> FaceSwapVideoService:
+    return FaceSwapVideoService(model=model)
+
+
+def get_video_service(
+    model: FaceSwapVideoModel = Query(
+        FACEFUSION_3_9_2_LOCAL_VIDEO_MODEL,
+        description="Video model: facefusion-3.9.2-local or minimax-h3-gguf-q4-k-m-local.",
+    ),
+) -> FaceSwapVideoService:
+    return _cached_video_service(model)
 
 
 router = APIRouter(prefix="/face_swap", tags=["face swap"])
@@ -134,22 +143,16 @@ async def image_result(job_id: str):
 
 @router.post(
     "/predict/video",
-    summary="FaceFusion video face swap",
+    summary="Video head swap",
     description=(
-        "FaceFusion video swap using reference-face tracking. Qwen image models "
-        "are used only by the image and webcam endpoints."
+        "FaceFusion reference-face tracking or MiniMax-H3 head swap. H3 processes "
+        "at most 15 seconds per chunk and concatenates the results with original audio."
     ),
 )
 @execution_time("Face swap video execution time:")
 async def predict_video(
     source: UploadFile = File(..., description="Portrait whose head will be transferred."),
     target_video: UploadFile = File(..., description="Target video whose head will be replaced."),
-    model: FaceSwapVideoModel = Query(
-        FACEFUSION_3_9_2_LOCAL_VIDEO_MODEL,
-        description=(
-            "Video face-swap model to use. Currently available: facefusion-3.9.2-local."
-        ),
-    ),
     service: FaceSwapVideoService = Depends(get_video_service),
 ):
     reference_bytes = await source.read()
