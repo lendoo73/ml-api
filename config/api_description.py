@@ -29,7 +29,7 @@ endpoints allow `yolo26x-cls` or `weather`.
 | Semantic segmentation | `/api/semantic_segmentation/predict/webcam` | `model` (`yolo26{n,s,m,l,x}-sem` for Cityscapes or `yolo26{n,s,m,l,x}-sem-ade20k` for ADE20K) |
 | Pose estimation | `/api/pose_estimation/predict/webcam` | `tracking` (`false`); `tracker` (`bytetrack`); `angles` (optional JSON-encoded list of three-keypoint lists; using it enables tracking) |
 | Depth estimation | `/api/depth_estimation/predict/webcam` | None; uses `yolo26x-depth.pt` |
-| Face swap | `/api/face_swap/predict/webcam` | `model=qwen-image-2.1-bf16-local`, `qwen-image-2.1-gguf-q3-k-xl-local`, or `qwen-image-2.1-huggingface-space` |
+| Face swap | `/api/face_swap/predict/webcam` | `model=qwen-image-2.1-bf16-local`, `qwen-image-2.1-gguf-q3-k-xl-local`, `qwen-image-2.1-huggingface-space`, or `qwen-image-edit-2509-gguf-q4-k-m-local` |
 
 Face swap webcam: send the portrait first, followed by target frames; each reply
 is a JPEG binary message.

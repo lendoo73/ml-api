@@ -23,6 +23,24 @@ def test_gitignore_excludes_downloadable_weights_but_not_custom_weights():
                 "diffusion_models", "qwen-image-2.1-Q3_K_XL.gguf",
             ),
             os.path.join(
+                "weights", "face-swap", "qwen-image-edit-2509-gguf-q4-k-m-local",
+                "diffusion_models", "Qwen-Image-Edit-2509-Q4_K_M.gguf",
+            ),
+            *(
+                os.path.join(
+                    "weights", "face-swap",
+                    "qwen-image-edit-2509-gguf-q4-k-m-local", directory, filename,
+                )
+                for directory, filename in (
+                    ("text_encoders", "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf"),
+                    ("text_encoders", "mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf"),
+                    ("vae", "qwen_image_vae.safetensors"),
+                    ("loras", "bfs_head_v3_qwen_image_edit_2509.safetensors"),
+                    ("loras", "Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors"),
+                    ("cuda-cache", "kernel.bin"),
+                )
+            ),
+            os.path.join(
                 "deploy", "cloudflare", "model_weights", "face-swap", "facefusion",
                 ".assets", "models", "inswapper_128.onnx",
             ),

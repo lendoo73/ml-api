@@ -35,44 +35,33 @@ OUTPUT_PIXEL_BUDGET = 512 * 512
 _SERVER_LOCK = threading.RLock()
 _SERVER_PROCESS = None
 _SERVER_URL = None
+# Repository class whose model the managed sd-server currently holds.
+_SERVER_OWNER = None
 
 
 class QwenImage21GgufQ3KxlLocalFaceSwapRepository:
+    server_url_env = SERVER_URL_ENV
+    weights_dir = WEIGHTS_DIR
+
     def __init__(self, server_url: str | None = None):
         self._session = requests.Session()
-        self._server_url = (
-            server_url or os.getenv(SERVER_URL_ENV, "")
+        self._external_url = (
+            server_url or os.getenv(self.server_url_env, "")
         ).rstrip("/")
+        self._server_url = self._external_url
 
     def swap(self, target: Image.Image, reference: Image.Image) -> Image.Image:
-        self._ensure_server()
-        target_width, target_height = _output_dimensions(target.width, target.height)
+        if self._external_url:
+            return self._generate(target, reference)
+        # One managed server at a time: don't let another model replace it mid-job.
+        with _SERVER_LOCK:
+            self._ensure_server()
+            return self._generate(target, reference)
+
+    def _generate(self, target: Image.Image, reference: Image.Image) -> Image.Image:
         response = self._session.post(
             f"{self._server_url}/sdcpp/v1/img_gen",
-            json={
-                "prompt": (
-                    "head_swap: replace the head in <image1> with the head from <image2>. "
-                    "Preserve the scene, lighting, pose, and expression from <image1>, "
-                    "and retain the identity and defining facial features of <image2>."
-                ),
-                "width": target_width,
-                "height": target_height,
-                "ref_images": [
-                    _encode_png(target),
-                    _encode_png(reference),
-                ],
-                "sample_params": {
-                    "sample_method": "euler",
-                    "sample_steps": 6,
-                    "custom_sigmas": [1.0, 0.9375, 0.875, 0.75, 0.5, 0.25, 0.0],
-                    "guidance": {"txt_cfg": 1.0},
-                },
-                "lora": [
-                    {"path": BFS_FILE, "multiplier": 1.0, "is_high_noise": False},
-                    {"path": TURBO_FILE, "multiplier": 1.0, "is_high_noise": False},
-                ],
-                "output_format": "png",
-            },
+            json=self._payload(target, reference),
             timeout=30,
         )
         response.raise_for_status()
@@ -80,6 +69,33 @@ class QwenImage21GgufQ3KxlLocalFaceSwapRepository:
         if not job_id:
             raise RuntimeError("stable-diffusion.cpp returned no face-swap job ID.")
         return self._wait_for_result(job_id)
+
+    def _payload(self, target: Image.Image, reference: Image.Image) -> dict:
+        target_width, target_height = _output_dimensions(target.width, target.height)
+        return {
+            "prompt": (
+                "head_swap: replace the head in <image1> with the head from <image2>. "
+                "Preserve the scene, lighting, pose, and expression from <image1>, "
+                "and retain the identity and defining facial features of <image2>."
+            ),
+            "width": target_width,
+            "height": target_height,
+            "ref_images": [
+                _encode_png(target),
+                _encode_png(reference),
+            ],
+            "sample_params": {
+                "sample_method": "euler",
+                "sample_steps": 6,
+                "custom_sigmas": [1.0, 0.9375, 0.875, 0.75, 0.5, 0.25, 0.0],
+                "guidance": {"txt_cfg": 1.0},
+            },
+            "lora": [
+                {"path": BFS_FILE, "multiplier": 1.0, "is_high_noise": False},
+                {"path": TURBO_FILE, "multiplier": 1.0, "is_high_noise": False},
+            ],
+            "output_format": "png",
+        }
 
     def _wait_for_result(self, job_id: str) -> Image.Image:
         timeout = int(os.getenv("FACE_SWAP_SD_CPP_TIMEOUT", "1800"))
@@ -112,45 +128,27 @@ class QwenImage21GgufQ3KxlLocalFaceSwapRepository:
         )
 
     def _ensure_server(self) -> None:
-        if self._server_url:
-            return
-        global _SERVER_PROCESS, _SERVER_URL
+        global _SERVER_PROCESS, _SERVER_URL, _SERVER_OWNER
         with _SERVER_LOCK:
             if _SERVER_PROCESS is not None and _SERVER_PROCESS.poll() is None:
-                self._server_url = _SERVER_URL
-                return
+                if _SERVER_OWNER is type(self):
+                    self._server_url = _SERVER_URL
+                    return
+                _stop_server()
             server_path = _resolve_server_path()
-            paths = _download_model_files()
+            paths = self._download_model_files()
             port = int(os.getenv("FACE_SWAP_SD_CPP_PORT", "1235"))
             if not 1 <= port <= 65535:
                 raise ValueError("FACE_SWAP_SD_CPP_PORT must be between 1 and 65535.")
-            command = [
-                server_path,
-                "--listen-port",
-                str(port),
-                "--diffusion-model",
-                str(paths["diffusion_model"]),
-                "--vae",
-                str(paths["vae"]),
-                "--llm",
-                str(paths["text_encoder"]),
-                "--llm_vision",
-                str(paths["vision_projector"]),
-                "--lora-model-dir",
-                str(paths["loras"]),
-                "--lora-apply-mode",
-                "at_runtime",
-                "--offload-to-cpu",
-                "--model-args",
-                "qwen_image_2_1_prefix_cache_type=q8_0",
-            ]
-            log_path = WEIGHTS_DIR / "sd-server.log"
-            WEIGHTS_DIR.mkdir(parents=True, exist_ok=True)
+            command = self._server_command(server_path, port, paths)
+            log_path = self.weights_dir / "sd-server.log"
+            self.weights_dir.mkdir(parents=True, exist_ok=True)
             try:
                 with log_path.open("a", encoding="utf-8") as log_file:
                     _SERVER_PROCESS = subprocess.Popen(
                         command,
-                        cwd=WEIGHTS_DIR,
+                        cwd=self.weights_dir,
+                        env=self._server_env(),
                         stdout=log_file,
                         stderr=subprocess.STDOUT,
                     )
@@ -158,6 +156,7 @@ class QwenImage21GgufQ3KxlLocalFaceSwapRepository:
                 raise RuntimeError(
                     f"Could not start stable-diffusion.cpp server: {error}"
                 ) from error
+            _SERVER_OWNER = type(self)
             _SERVER_URL = f"http://127.0.0.1:{port}"
             self._server_url = _SERVER_URL
             atexit.register(_stop_server)
@@ -166,6 +165,36 @@ class QwenImage21GgufQ3KxlLocalFaceSwapRepository:
             except Exception:
                 _stop_server()
                 raise
+
+    def _download_model_files(self) -> dict[str, Path]:
+        return _download_model_files()
+
+    def _server_env(self) -> dict[str, str] | None:
+        return None
+
+    def _server_command(
+        self, server_path: str, port: int, paths: dict[str, Path]
+    ) -> list[str]:
+        return [
+            server_path,
+            "--listen-port",
+            str(port),
+            "--diffusion-model",
+            str(paths["diffusion_model"]),
+            "--vae",
+            str(paths["vae"]),
+            "--llm",
+            str(paths["text_encoder"]),
+            "--llm_vision",
+            str(paths["vision_projector"]),
+            "--lora-model-dir",
+            str(paths["loras"]),
+            "--lora-apply-mode",
+            "at_runtime",
+            "--offload-to-cpu",
+            "--model-args",
+            "qwen_image_2_1_prefix_cache_type=q8_0",
+        ]
 
     def _wait_for_server(self, log_path: Path) -> None:
         timeout = int(os.getenv("FACE_SWAP_SD_CPP_STARTUP_TIMEOUT", "900"))

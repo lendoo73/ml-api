@@ -1,6 +1,6 @@
 services:
   ml-rest-api:
-    image: lendoo73/ml-rest-api:1.0.0
+    image: lendoo73/ml-rest-api:1.0.1
     gpus: all
     env_file:
       - .env
@@ -12,6 +12,7 @@ services:
     volumes:
       - ./logs:/app/logs
       - ./model_weights:/app/weights
+      - qwen-edit-weights:/app/weights/face-swap/qwen-image-edit-2509-gguf-q4-k-m-local
       - ./config.json:/app/build/config.json
     restart: unless-stopped
     depends_on:
@@ -46,3 +47,7 @@ services:
     volumes:
       - ./.cloudflared:/etc/cloudflared:ro
     restart: unless-stopped
+
+volumes:
+  qwen-edit-weights:
+    name: ml-api-production-qwen-edit

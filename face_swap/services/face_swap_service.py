@@ -8,6 +8,7 @@ from face_swap.models.face_swap_model import (
     QWEN_IMAGE_21_BF16_LOCAL_FACE_SWAP_MODEL,
     QWEN_IMAGE_21_GGUF_Q3_K_XL_LOCAL_FACE_SWAP_MODEL,
     QWEN_IMAGE_21_HUGGINGFACE_SPACE_FACE_SWAP_MODEL,
+    QWEN_IMAGE_EDIT_2509_GGUF_Q4_K_M_LOCAL_FACE_SWAP_MODEL,
 )
 from face_swap.models.face_swap_image_model import FaceSwapImageModel
 from face_swap.repositories.face_swap_image_worker_repository import (
@@ -22,6 +23,9 @@ from face_swap.repositories.qwen_image_21_bf16_local_face_swap_repository import
 from face_swap.repositories.qwen_image_21_huggingface_space_face_swap_repository import (
     QwenImage21HuggingFaceSpaceFaceSwapRepository,
 )
+from face_swap.repositories.qwen_image_edit_2509_gguf_q4_k_m_local_face_swap_repository import (
+    QwenImageEdit2509GgufQ4KmLocalFaceSwapRepository,
+)
 
 
 _MODEL_REPOSITORY_FACTORIES = {
@@ -31,6 +35,9 @@ _MODEL_REPOSITORY_FACTORIES = {
     ),
     QWEN_IMAGE_21_HUGGINGFACE_SPACE_FACE_SWAP_MODEL: (
         QwenImage21HuggingFaceSpaceFaceSwapRepository
+    ),
+    QWEN_IMAGE_EDIT_2509_GGUF_Q4_K_M_LOCAL_FACE_SWAP_MODEL: (
+        QwenImageEdit2509GgufQ4KmLocalFaceSwapRepository
     ),
     FaceSwapImageModel.FACEFUSION_3_9_2_LOCAL.value: FaceSwapImageWorkerRepository,
 }

@@ -100,6 +100,9 @@ Video JSON predictions run as background jobs. The response contains a `job_id`;
 
 ## Face swapping
 
+To test the working tree without building an image, run
+`bash shell_scripts/run_local_docker.sh` and open `http://localhost:8020`.
+
 The image endpoint accepts `source` (portrait) and `target` (target image)
 multipart fields and runs as a background job. Its `model` query parameter accepts:
 
@@ -113,10 +116,26 @@ multipart fields and runs as a background job. Its `model` query parameter accep
   `FACE_SWAP_HF_SPACE_TIMEOUT` to change the generation timeout (default: 1800
   seconds). The hosted Space does not use this repository's local BFS/Viggle
   adapters, so its face-swap results may differ from the local backends.
+- `qwen-image-edit-2509-gguf-q4-k-m-local` runs Qwen-Image-Edit-2509 (Q4_K_M GGUF) with
+  the Lightning 4-step and BFS head LoRAs through `stable-diffusion.cpp`. Output
+  is about 0.5 megapixels. Its files (about 19 GB) live in
+  `weights/face-swap/qwen-image-edit-2509-gguf-q4-k-m-local/` (`diffusion_models/`,
+  `text_encoders/`, `vae/`, `loras/`) and are downloaded on first use if missing.
+  It needs about 16 GB of VRAM or CPU offload headroom. Set
+  `FACE_SWAP_QWEN_EDIT_SD_CPP_URL` to use an already-running server with this
+  model. Only one managed `sd-server` model is loaded at a time.
+  Keep this model directory on a Linux filesystem (a Docker named volume on
+  Windows hosts): through a Windows folder mount a single image takes over ten
+  minutes, against about 80 seconds from a volume on an RTX 5060 Ti. The CUDA
+  kernel cache is stored in its `cuda-cache/` subfolder, so only the first run
+  compiles. `run_local_docker.sh` sets up the volume automatically.
+  The Cloudflare compose file uses `ml-api-production-qwen-edit` separately:
+  copy the model files into that volume before deployment, or allow the service
+  to download missing files on first use. The volume also persists the CUDA cache.
 - `facefusion-3.9.2-local` runs FaceFusion's image-to-image workflow in the
   local video-worker container.
 
-The webcam WebSocket accepts the three Qwen model identifiers above; FaceFusion
+The webcam WebSocket accepts the four Qwen model identifiers above; FaceFusion
 is not available for webcam frames. It expects the portrait as its first binary
 message, then target frames as binary messages, and returns each prediction as
 a JPEG binary message.

@@ -203,6 +203,7 @@ def test_face_swap_model_parameter_is_limited_to_available_models():
         "qwen-image-2.1-bf16-local",
         "qwen-image-2.1-gguf-q3-k-xl-local",
         "qwen-image-2.1-huggingface-space",
+        "qwen-image-edit-2509-gguf-q4-k-m-local",
         "facefusion-3.9.2-local",
     ]
     assert model_parameter["schema"]["default"] == "qwen-image-2.1-bf16-local"

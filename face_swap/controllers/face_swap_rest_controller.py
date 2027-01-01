@@ -38,13 +38,15 @@ IMAGE_MODEL_DESCRIPTION = (
     "'qwen-image-2.1-bf16-local' and "
     "'qwen-image-2.1-gguf-q3-k-xl-local' and "
     "'qwen-image-2.1-huggingface-space' and "
+    "'qwen-image-edit-2509-gguf-q4-k-m-local' and "
     "'facefusion-3.9.2-local'."
 )
 WEBCAM_MODEL_DESCRIPTION = (
     "Webcam face-swap model to use. Available models: "
     "'qwen-image-2.1-bf16-local', "
-    "'qwen-image-2.1-gguf-q3-k-xl-local' and "
-    "'qwen-image-2.1-huggingface-space'."
+    "'qwen-image-2.1-gguf-q3-k-xl-local', "
+    "'qwen-image-2.1-huggingface-space' and "
+    "'qwen-image-edit-2509-gguf-q4-k-m-local'."
 )
 
 
