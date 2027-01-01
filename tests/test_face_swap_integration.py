@@ -20,6 +20,9 @@ from face_swap.models.face_swap_image_model import FaceSwapImageModel
 from face_swap.repositories.face_swap_image_worker_repository import (
     FaceSwapImageWorkerRepository,
 )
+from face_swap.repositories.face_swap_video_worker_repository import (
+    FaceSwapVideoWorkerRepository,
+)
 from face_swap.services.face_swap_video_service import FaceSwapVideoService
 import face_swap.services.face_swap_service as face_swap_service_module
 from face_swap.services.face_swap_service import FaceSwapService
@@ -57,16 +60,25 @@ class FakeFaceSwapVideoService:
         return output_path
 
 
-def test_face_swap_video_service_invokes_facefusion_locally(tmp_path):
-    class FakeFaceFusionVideoService:
-        def swap_video(self, source_path, video_path, progress_callback):
-            assert Path(source_path).read_bytes() == b"portrait"
+def test_face_swap_video_service_uses_worker_repository_by_default(monkeypatch):
+    monkeypatch.setenv("FACE_SWAP_VIDEO_WORKER_URL", "http://video-worker:8001")
+
+    service = FaceSwapVideoService()
+
+    assert isinstance(service.model_repository, FaceSwapVideoWorkerRepository)
+    assert service.model_repository._worker_url == "http://video-worker:8001"
+
+
+def test_face_swap_video_service_forwards_to_worker_repository(tmp_path):
+    class FakeVideoWorkerRepository:
+        def swap_video(self, reference_bytes, video_path, progress_callback):
+            assert reference_bytes == b"portrait"
             assert Path(video_path).read_bytes() == b"video"
             progress_callback(1, 2)
             return "swapped-video.mp4"
 
     progress = []
-    service = FaceSwapVideoService(FakeFaceFusionVideoService())
+    service = FaceSwapVideoService(FakeVideoWorkerRepository())
     video_path = tmp_path / "target.mp4"
     video_path.write_bytes(b"video")
 
