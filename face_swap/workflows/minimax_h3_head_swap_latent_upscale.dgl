@@ -1,0 +1,33 @@
+fn main(generated_video_data) {
+    vae = load_vae(
+        "__VAE__",
+        family = "minimax_h3",
+        params_backend = "cpu"
+    )
+    upscaler = load_latent_upscaler(
+        "__LATENT_UPSCALER__",
+        family = "minimax_h3",
+        params_backend = "cpu"
+    )
+    rng = make_rng("cpu", seed = __SEED__)
+    clip = video::decode(
+        generated_video_data,
+        max_frames = __FRAMES__,
+        fps_num = 24,
+        fps_den = 1,
+        audio = false
+    )
+    video = image::to_f32(clip.video.frames, channels = 3)
+    latent = vae_to_dit_latents(vae, vae_encode(vae, video, rng = rng))
+    upscaled_latent = upscale_latent(
+        upscaler,
+        latent,
+        width = __UPSCALE_LATENT_WIDTH__,
+        height = __UPSCALE_LATENT_HEIGHT__
+    )
+    output_frames = vae_decode(vae, dit_to_vae_latents(vae, upscaled_latent))
+    return video::encode(
+        {frames = output_frames, fps_num = 24, fps_den = 1},
+        format = "mp4"
+    )
+}

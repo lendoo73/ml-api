@@ -29,13 +29,16 @@ def test_h3_low_memory_profile(monkeypatch):
     repository = h3.MinimaxH3GgufQ4KmLocalVideoSwapRepository()
     assert repository.max_chunk_frames == 73
     assert h3._dimensions(672, 384, repository.pixel_budget) == (256, 160)
+    assert h3._dimensions(1280, 800, h3.UPSCALE_PIXEL_BUDGET) == (1280, 800)
     paths = {key: Path(path) for key, path in h3.ASSETS.items()}
     paths["loras"] = Path("loras")
     command = repository._server_command("sd-server", 1235, paths)
-    assert command[command.index("--max-vram") + 1] == "12"
+    assert command[command.index("--max-vram") + 1] == "8"
     assert command[command.index("--segmented-compute") + 1] == "on"
     assert command[command.index("--max-ram") + 1] == "12"
     assert command[command.index("--model-args") + 1] == "minimax_h3_attn_chunk_budget=0.25"
+    assert command[command.index("--backend") + 1] == "vae=cpu"
+    assert command[command.index("--weight-residency-ttl") + 1] == "0"
 
 
 def test_h3_invalid_memory_profile_fails(monkeypatch):
@@ -45,26 +48,52 @@ def test_h3_invalid_memory_profile_fails(monkeypatch):
 
 
 @pytest.mark.parametrize("frames,requested", [(345, 345), (24, 39), (3, 5)])
-def test_h3_chunk_payload_uses_native_video_references(tmp_path, frames, requested):
+def test_h3_generates_then_learned_upscales_video(tmp_path, frames, requested):
     repository = h3.MinimaxH3GgufQ4KmLocalVideoSwapRepository(server_url="http://h3")
     repository._session = Mock()
-    repository._session.post.return_value.json.return_value = {"id": "job"}
-    repository._session.get.return_value.json.return_value = {
+    generation_response, upscale_response = Mock(), Mock()
+    generation_response.json.return_value = {"id": "generation"}
+    upscale_response.json.return_value = {"id": "upscale"}
+    repository._session.post.side_effect = [generation_response, upscale_response]
+    repository._session.get.side_effect = [
+        Mock(json=Mock(return_value={
+            "status": "completed",
+            "result": {
+                "mime_type": "video/mp4",
+                "b64_json": base64.b64encode(b"generated").decode(),
+            },
+        })),
+        Mock(json=Mock(return_value={
         "status": "completed",
-        "result": {"mime_type": "video/mp4", "b64_json": base64.b64encode(b"video").decode()},
-    }
+        "result": {"media": [{
+            "name": "result",
+            "mime_type": "video/mp4",
+            "b64_json": base64.b64encode(b"upscaled").decode(),
+        }]},
+        })),
+    ]
     target, output = tmp_path / "target.avi", tmp_path / "output.mp4"
     target.write_bytes(b"target")
 
-    repository._generate_chunk(Image.new("RGB", (64, 64)), target, output, 672, 384, frames)
+    repository._generate_chunk(
+        Image.new("RGB", (64, 64)), target, output, 672, 384, frames, 1024, 576
+    )
 
-    payload = repository._session.post.call_args.kwargs["json"]
-    assert payload["video_frames"] == requested
-    assert payload["fps"] == 24
-    assert base64.b64decode(payload["ref_videos"][0]) == b"target"
-    assert payload["lora"][0]["multiplier"] == 1.0
-    assert payload["vae_tiling_params"]["temporal_tiling"] is True
-    assert output.read_bytes() == b"video"
+    generation_url, upscale_url = (
+        call.args[0] for call in repository._session.post.call_args_list
+    )
+    generation_payload = repository._session.post.call_args_list[0].kwargs["json"]
+    upscale_payload = repository._session.post.call_args_list[1].kwargs["json"]
+    assert generation_url == "http://h3/sdcpp/v1/vid_gen"
+    assert upscale_url == "http://h3/sdcpp/v1/dgl/jobs"
+    assert generation_payload["video_frames"] == requested
+    assert base64.b64decode(generation_payload["ref_videos"][0]) == b"target"
+    assert generation_payload["lora"][0]["multiplier"] == 1.0
+    assert "__" not in upscale_payload["source"]
+    assert base64.b64decode(
+        upscale_payload["inputs"]["generated_video_data"]["value"]
+    ) == b"generated"
+    assert output.read_bytes() == b"upscaled"
 
 
 @pytest.mark.parametrize("timeout", ["0", "-1", "invalid"])
@@ -75,7 +104,7 @@ def test_h3_invalid_timeout_does_not_submit_job(tmp_path, monkeypatch, timeout):
     with pytest.raises(ValueError):
         repository._generate_chunk(
             Image.new("RGB", (64, 64)), tmp_path / "target.avi",
-            tmp_path / "output.mp4", 64, 64, 5,
+            tmp_path / "output.mp4", 64, 64, 5, 64, 64,
         )
     repository._session.post.assert_not_called()
 
@@ -87,7 +116,7 @@ def test_h3_rejects_frames_that_cannot_fit_native_chunk_limit(tmp_path, frames):
     with pytest.raises(ValueError, match="15-second limit"):
         repository._generate_chunk(
             Image.new("RGB", (64, 64)), tmp_path / "target.avi",
-            tmp_path / "output.mp4", 64, 64, frames,
+            tmp_path / "output.mp4", 64, 64, frames, 64, 64,
         )
     repository._session.post.assert_not_called()
 
@@ -102,10 +131,36 @@ def test_h3_timeout_cancels_generation(tmp_path, monkeypatch):
     target.write_bytes(b"target")
     with pytest.raises(TimeoutError, match="was cancelled"):
         repository._generate_chunk(
-            Image.new("RGB", (64, 64)), target, tmp_path / "output.mp4", 64, 64, 5,
+            Image.new("RGB", (64, 64)), target, tmp_path / "output.mp4", 64, 64, 5, 64, 64,
         )
     assert repository._session.post.call_args.args[0] == "http://h3/sdcpp/v1/jobs/job/cancel"
     assert not (tmp_path / "output.mp4").exists()
+
+
+def test_h3_submission_surfaces_native_dgl_validation_error(tmp_path):
+    repository = h3.MinimaxH3GgufQ4KmLocalVideoSwapRepository(server_url="http://h3")
+    repository._session = Mock()
+    accepted, rejected = Mock(), Mock()
+    accepted.json.return_value = {"id": "generation"}
+    repository._session.post.side_effect = [accepted, rejected]
+    rejected.ok = False
+    rejected.status_code = 400
+    rejected.text = '{"error":"invalid upscaler DGL source"}'
+    rejected.reason = "Bad Request"
+    repository._session.get.return_value.json.return_value = {
+        "status": "completed",
+        "result": {
+            "mime_type": "video/mp4",
+            "b64_json": base64.b64encode(b"generated").decode(),
+        },
+    }
+    target = tmp_path / "target.avi"
+    target.write_bytes(b"target")
+    with pytest.raises(RuntimeError, match="invalid upscaler DGL source"):
+        repository._generate_chunk(
+            Image.new("RGB", (64, 64)), target, tmp_path / "output.mp4",
+            64, 64, 5, 64, 64,
+        )
 
 
 @pytest.mark.parametrize("job", [
@@ -122,7 +177,9 @@ def test_h3_failed_or_invalid_result_is_not_saved(tmp_path, job):
     target, output = tmp_path / "target.avi", tmp_path / "output.mp4"
     target.write_bytes(b"target")
     with pytest.raises(RuntimeError):
-        repository._generate_chunk(Image.new("RGB", (64, 64)), target, output, 64, 64, 5)
+        repository._generate_chunk(
+            Image.new("RGB", (64, 64)), target, output, 64, 64, 5, 64, 64
+        )
     assert not output.exists()
 
 
@@ -151,7 +208,7 @@ def test_h3_chunks_concat_preserve_duration_and_audio(tmp_path, monkeypatch, dur
         expected_frames = [min(73, total - start) for start in range(0, total, 73)]
     frames = []
 
-    def generate(_reference, source, output, _width, _height, count):
+    def generate(_reference, source, output, _width, _height, count, _upscale_width, _upscale_height):
         frames.append(count)
         shutil.copyfile(source, output)
 
@@ -185,3 +242,30 @@ def test_h3_failed_generation_removes_temporary_output(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="generation failed"):
         repository.swap_video(reference.getvalue(), "target.mp4")
     assert not list(tmp_path.glob("failed*.mp4"))
+
+
+@pytest.mark.parametrize(
+    "video,fallback,expected",
+    [
+        ({"duration_ts": "7", "time_base": "1/24"}, 1, 7),
+        ({"duration_ts": "720720", "time_base": "1/24000"}, 2, 721),
+        ({}, 1, 24),
+        ({"duration_ts": "N/A", "time_base": "N/A"}, 1, 24),
+    ],
+)
+def test_h3_duration_uses_exact_stream_timing(video, fallback, expected):
+    duration = h3._video_duration(video, fallback)
+    assert h3._duration_frame_count(duration, h3.FPS) == expected
+
+
+def test_h3_dgl_template_renders_paths_and_upscale_target():
+    source = h3._render_dgl_source(
+        frames=22, seed=42, upscale_latent_width=80, upscale_latent_height=50,
+    )
+    assert "__" not in source
+    assert "generated_video_data" in source
+    assert "80" in source and "50" in source
+    assert "42" in source and "22" in source
+    assert h3.ASSETS["latent_upscaler"] in source
+    assert 'load_vae(\n        "vae/' in source
+    assert "upscale_latent(" in source

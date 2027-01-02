@@ -99,6 +99,7 @@ def test_face_swap_routes_are_registered():
     assert "/face_swap/predict/image/result/{job_id}" in paths
     assert "/face_swap/predict/video" in paths
     assert "/face_swap/predict/video/progress/{job_id}" in paths
+    assert "/face_swap/predict/video/status/{job_id}" in paths
     assert "/face_swap/predict/video/result/{job_id}" in paths
     assert "/face_swap/predict/webcam" in paths
 
@@ -290,6 +291,10 @@ def test_face_swap_video_endpoint_returns_job_and_result():
             assert response.status_code == 200
             job_id = response.json()["job_id"]
 
+            status = client.get(f"/api/face_swap/predict/video/status/{job_id}")
+            assert status.status_code == 200
+            assert status.json()["status"] in {"queued", "pending", "running", "completed"}
+
             progress = client.get(f"/api/face_swap/predict/video/progress/{job_id}")
             events = [
                 json.loads(line[6:])
@@ -298,6 +303,9 @@ def test_face_swap_video_endpoint_returns_job_and_result():
             ]
             completed = next(event for event in reversed(events) if event["status"] == "completed")
             assert completed["progress"] == 100
+            assert client.get(
+                f"/api/face_swap/predict/video/status/{job_id}"
+            ).json()["status"] == "completed"
             assert completed["result"] == {
                 "download_url": f"/api/face_swap/predict/video/result/{job_id}"
             }
@@ -313,6 +321,9 @@ def test_face_swap_video_endpoint_returns_job_and_result():
 
 
 def test_face_swap_video_endpoint_rejects_unknown_model():
+    assert TestClient(app).get(
+        "/api/face_swap/predict/video/status/missing"
+    ).status_code == 404
     response = TestClient(app).post(
         "/api/face_swap/predict/video?model=unknown",
         files={

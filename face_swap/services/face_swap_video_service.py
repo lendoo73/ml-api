@@ -17,6 +17,11 @@ class FaceSwapVideoService:
             model_repository if model_repository is not None
             else factories[FaceSwapVideoModel(model)]()
         )
+        self.queue_group = (
+            "minimax-h3"
+            if isinstance(self.model_repository, MinimaxH3GgufQ4KmLocalVideoSwapRepository)
+            else None
+        )
 
     def swap_video(
         self,

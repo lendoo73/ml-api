@@ -174,6 +174,7 @@ async def predict_video(
                 f"/api/face_swap/predict/video/result/{completed_job_id}"
             )
         },
+        queue_group=getattr(service, "queue_group", None),
     )
     return {"job_id": job_id}
 
@@ -187,6 +188,20 @@ async def video_progress(job_id: str):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
     )
+
+
+@router.get("/predict/video/status/{job_id}")
+async def video_status(job_id: str):
+    job = video_job_manager.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Video prediction job was not found.")
+    return {
+        "job_id": job.job_id,
+        "status": job.status,
+        "progress": job.progress,
+        "queue_position": job.queue_position,
+        "error": job.error,
+    }
 
 
 @router.get("/predict/video/result/{job_id}")

@@ -32,7 +32,7 @@ if [[ -d "weights/${H3_DIR}" ]]; then
   MSYS_NO_PATHCONV=1 docker run --rm --user 0 --entrypoint sh \
     -v "${ROOT}/weights/${H3_DIR}:/src:ro" -v "${H3_VOLUME}:/dst" "${IMAGE}" -c '
       set -eu
-      for dir in diffusion_models loras text_encoders clip_projections vae; do
+      for dir in diffusion_models loras text_encoders clip_projections vae latent_upscale_models; do
         if [ -d "/src/$dir" ]; then cp -ru "/src/$dir" /dst/; fi
       done
       chown -R 1001:1001 /dst'

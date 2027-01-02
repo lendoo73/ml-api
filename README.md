@@ -146,14 +146,23 @@ accepts `facefusion-3.9.2-local` (the default), which runs in the video-worker
 container, and `minimax-h3-gguf-q4-k-m-local`, which uses the API's `sd-server`
 without ComfyUI. Video processing
 runs as a background job and returns a job ID for progress and result retrieval.
+H3 jobs use a FIFO queue; the video progress stream and the
+`/predict/video/status/{job_id}` endpoint report the current state and queue
+position. Job state is in-memory and is lost if the API restarts. The frontend
+stores job IDs and display metadata in browser local storage (not uploaded media),
+reconnects to active jobs after a page reload, and retains completed outputs
+until the user retrieves them. Uploaded and generated videos are held in temporary
+files while processing; the generated file is removed after result retrieval.
 H3 processes sequential chunks of at most 15 seconds at 24 fps, approximately
-672x384 pixels (aspect ratio preserved), then concatenates them and remuxes the
-target's original audio. Audio is encoded as AAC; no generated H3 audio is used.
+672x384 pixels (aspect ratio preserved), applies the learned H3 latent
+upscaler, then concatenates them and remuxes the target's original audio.
+Output is resized to the source video's exact dimensions. Audio is encoded as
+AAC; no generated H3 audio is used.
 H3 requires `5 + 17k` frames, so full chunks use 345 frames (14.375 seconds)
 to keep even internally padded generation within the 15-second limit.
 The last chunk is trimmed to the target duration. Independently generated chunks
-may have visible seams; this is single-pass head swapping, not the custom ComfyUI
-LongTake continuation/upscaling workflow. A 15-second limit reduces memory use
+may have visible seams; this uses learned latent upscaling but not the custom
+ComfyUI LongTake continuation workflow. A 15-second limit reduces memory use
 but does not guarantee that every clip fits a 16 GB GPU.
 
 Place these files in `weights/face-swap/minimax-h3-gguf-q4-k-m-local/`:
@@ -166,8 +175,12 @@ Place these files in `weights/face-swap/minimax-h3-gguf-q4-k-m-local/`:
 - `vae/minimax_h3_audio_vae_fp32.safetensors`
 - `loras/minimax_h3_head_swap_v1.0_r32.safetensors`
 - `loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors`
+- `latent_upscale_models/minimax_h3_latent_upscaler_3d_conv_v1/minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors`
 
-Missing files produce an explicit job error; this model does not auto-download.
+Missing H3 base files produce an explicit job error. The learned upscaler is
+downloaded on first use from the pinned
+`LBH-123-AI/Minimax_h3_latent_Upscaler` revision and SHA-256 verified before
+loading; the Docker volume keeps it for later runs.
 Use a Linux filesystem/Docker volume on Windows hosts. Set
 `FACE_SWAP_H3_SD_CPP_URL` for an external server, or let the API manage it.
 `shell_scripts/run_local_docker.sh` automatically mirrors installed H3 weights
@@ -176,9 +189,13 @@ in the published runtime image without building or deploying it.
 `FACE_SWAP_H3_CHUNK_TIMEOUT` controls each chunk's timeout (default 7200 seconds);
 timed-out generation jobs are cancelled. H3 and Qwen share one managed server.
 For the local 16 GB GPU, set `FACE_SWAP_H3_LOW_MEMORY=1` before starting the API.
-This opt-in profile uses 73-frame (3.04-second) chunks, a 256x160 pixel budget
-with the target's aspect ratio, forced segmented computation, a 0.25 GiB
-attention-grouping target, and 12 GiB managed VRAM/RAM budgets.
+This opt-in profile uses 73-frame (3.04-second) chunks, a 256x160 generation
+pixel budget with the target's aspect ratio, and learned latent upscaling up to
+about 1 megapixel (enough for a 1280x800 source). It also enables segmented
+computation, a 0.25 GiB attention-grouping target, an 8 GiB managed VRAM budget
+and 12 GiB RAM budget, CPU video-VAE execution, and immediate idle weight
+unloading to leave room for VAE/upscaler work.
+The final MP4 is Lanczos-scaled to the source dimensions regardless of profile.
 These budgets are not caps on total GPU or process memory.
 The local Docker script enables this profile by default; set the variable to `0`
 to test the original larger profile. External H3 servers must be configured with
@@ -191,9 +208,17 @@ in 2,475 seconds (41 minutes 15 seconds). The saved MP4 decoded successfully and
 contained 384 frames at 24 fps, 256x160 video, and 16 seconds of AAC audio.
 Peak total GPU use was 15,001 MiB (including other GPU consumers); peak container
 memory was 14.76 GiB including reclaimable file cache, with peak anonymous RAM
-of 5.71 GiB and no OOM or memory-limit events. This is one synthetic test made
-from a repeated portrait plus a soundtrack, not validation of arbitrary moving
-footage, identity fidelity, or production throughput.
+of 5.71 GiB and no OOM or memory-limit events. This earlier synthetic test used the previous low-resolution upscale setting
+and a repeated portrait plus a soundtrack; it is not validation of arbitrary
+moving footage, identity fidelity, or production throughput.
+
+After raising the low-memory learned-upscale target, a real 73-frame (3.04-second)
+synthetic H3 chunk completed generation and learned upscaling at 1280x800 in
+842 seconds, without an OOM. Its standalone full-resolution DGL stage took about
+38 seconds. A full-resolution 226-frame (9.42-second) DGL test was rejected by
+the configured memory budget: the upscaler segment needed 9699 MiB against a
+9187 MiB budget. Keep low-memory chunks at 73 frames; a 10-second chunk is not
+a memory reduction and does not fit the tested full-resolution upscale profile.
 
 The larger 16-second 672x384 test was stopped after 31 minutes without completing
 its first chunk. Forcing segmentation alone also did not complete its first
